@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Sequence
 
@@ -65,7 +65,7 @@ def generate_signal(
         return None
     if max_candle_age_seconds < 1 or now.tzinfo is None:
         return None
-    age = (now.astimezone().astimezone(last_timezone := now.tzinfo) - candles[-1].opened_at.astimezone(last_timezone)).total_seconds()
+    age = (now.astimezone(timezone.utc) - candles[-1].opened_at.astimezone(timezone.utc)).total_seconds()
     if age < 0 or age > max_candle_age_seconds:
         return None
 
