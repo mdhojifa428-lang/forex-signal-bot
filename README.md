@@ -1,19 +1,21 @@
 # Forex Signal Bot
 
-A separate, free-first Forex market analysis and Telegram signal project. This repository is independent of NAFI.
+A separate, free-first Forex research and Telegram signal project. This repository is independent of NAFI.
 
-## Current scope
+## Current features
 - Signal-only: no broker login, order placement, or automatic trading.
-- Start with major Forex pairs and XAUUSD.
-- Validate quote freshness, spread, and candle data before analysis.
-- Reject unsafe or incomplete market data instead of generating a signal.
-- Designed for backtesting and forward paper testing before any live use.
+- Watchlist: EURUSD, GBPUSD, USDJPY, USDCHF, USDCAD, AUDUSD, NZDUSD, XAUUSD.
+- Experimental Yahoo Finance chart adapter for indicative OHLC candles (not broker Bid/Ask).
+- Candle quality checks, EMA 20/50 trend filter, 20-candle breakout, and ATR-based Entry/SL/TP1–TP3 levels.
+- Rule-alignment score (not a probability).
+- Optional Telegram publishing and periodic polling (default 300 seconds).
+- Conservative starter backtester; if SL and TP1 are both touched in one candle, it counts SL first.
 
 ## Important limitations
-No strategy can guarantee an 80–95% win rate or a fixed daily profit. A signal score is not a probability. Public/free market data may be delayed or indicative and can differ from a broker's executable Bid/Ask prices, spread, and candles. Never trade from a signal until it has been independently validated against the intended broker's data.
+No strategy can guarantee an 80–95% win rate or fixed daily profit. This project has not established profitability. The Yahoo chart endpoint is unofficial, may be delayed, rate-limited, unavailable, or changed without notice. It does not provide executable broker Bid/Ask quotes or reliable spread data. XAUUSD symbol availability may vary. Backtest results require broker-matched data, realistic spread/slippage, larger samples, out-of-sample testing, and forward paper testing. Do not treat research signals as trade instructions.
 
 ## Setup
-Python 3.11 or newer is recommended.
+Python 3.11 or newer:
 
 ```bash
 python -m venv .venv
@@ -22,7 +24,15 @@ python -m pip install -e ".[dev]"
 pytest
 ```
 
-Copy `.env.example` to `.env` and add Telegram credentials only when the Telegram publisher is implemented. Never commit `.env` or API tokens.
+Copy `.env.example` to `.env`, then fill in Telegram credentials if publishing to a channel. Keep `.env` private; never commit tokens.
 
-## Project status
-Foundation stage. Data-source adapters, strategy rules, backtesting, signal tracking, and Telegram publishing will be added in small tested stages.
+Run the polling monitor:
+
+```bash
+python -m forex_signal_bot
+```
+
+The monitor prints signals when Telegram credentials are absent. Set `POLL_INTERVAL_SECONDS` to at least 60; default is 300. This is periodic polling, not tick-by-tick monitoring. Stop with Ctrl+C.
+
+## Safety and development status
+The bot does not execute trades. Validate every market-data feed and signal against the intended broker before considering any use. Automated tests run on GitHub Actions, but a green CI run is not a performance validation.
