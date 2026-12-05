@@ -1,5 +1,4 @@
 """Telegram-friendly plain-text formatting."""
-from decimal import Decimal
 from .strategy import Signal
 
 
