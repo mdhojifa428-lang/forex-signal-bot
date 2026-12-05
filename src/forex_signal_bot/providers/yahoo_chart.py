@@ -13,7 +13,7 @@ from ..quality import Candle
 YAHOO_SYMBOLS = {
     "EURUSD": "EURUSD=X", "GBPUSD": "GBPUSD=X", "USDJPY": "USDJPY=X",
     "USDCHF": "USDCHF=X", "USDCAD": "USDCAD=X", "AUDUSD": "AUDUSD=X",
-    "NZDUSD": "NZDUSD=X", "XAUUSD": "XAUUSD=X",
+    "NZDUSD": "NZDUSD=X", "GOLD_FUTURES": "GC=F",
 }
 
 
