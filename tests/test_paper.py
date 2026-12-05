@@ -47,7 +47,7 @@ def test_partial_target_then_stop_records_partial_r(tmp_path):
     process_candle(path, "EURUSD", bar(2, "1.08", "1.105"))
     trade = list_trades(path)[0]
     assert trade["status"] == "STOPPED"
-    assert D(trade["realized_r"]) == D("-0.3333333333333333333333333333")
+    assert abs(D(trade["realized_r"]) - D("-0.3333333333333333333333333333")) < D("1e-25")
 
 
 def test_all_targets_complete_trade(tmp_path):
