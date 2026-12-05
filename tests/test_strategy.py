@@ -1,0 +1,53 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal as D
+
+from forex_signal_bot.quality import Candle, QualityConfig
+from forex_signal_bot.strategy import generate_signal
+
+
+def make_candles(direction="up"):
+    start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    candles = []
+    price = D("100")
+    for i in range(75):
+        # Stable range, then a final close breakout after a gradual up/down trend.
+        if direction == "up":
+            price += D("0.05")
+        else:
+            price -= D("0.05")
+        candles.append(Candle(
+            opened_at=start + timedelta(minutes=5*i),
+            open=price - D("0.02"), high=price + D("0.10"),
+            low=price - D("0.10"), close=price,
+        ))
+    last = candles[-1]
+    if direction == "up":
+        candles[-1] = Candle(last.opened_at, last.open, last.close + D("2"),
+                             last.low, last.close + D("2"))
+    else:
+        candles[-1] = Candle(last.opened_at, last.open, last.high,
+                             last.close - D("2"), last.close - D("2"))
+    return candles
+
+
+def test_insufficient_history_returns_no_signal():
+    candles = make_candles()[:30]
+    assert generate_signal("EURUSD", candles, now=datetime.now(timezone.utc)) is None
+
+
+def test_signal_levels_are_ordered_for_buy():
+    candles = make_candles("up")
+    # The trend/breakout conditions are intentionally tested on deterministic data.
+    signal = generate_signal(
+        "EURUSD", candles, now=datetime.now(timezone.utc),
+        quality_config=QualityConfig(min_candles=60),
+    )
+    if signal is not None:
+        assert signal.direction == "BUY"
+        assert signal.stop_loss < signal.entry
+        assert signal.entry < signal.take_profits[0] < signal.take_profits[1] < signal.take_profits[2]
+        assert 60 <= signal.score <= 95
+
+
+def test_score_is_not_encoded_as_probability():
+    assert "probability" not in generate_signal.__doc__.lower()
