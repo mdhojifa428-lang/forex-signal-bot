@@ -51,3 +51,10 @@ def test_signal_levels_are_ordered_for_buy():
 
 def test_score_is_not_encoded_as_probability():
     assert "probability" not in generate_signal.__doc__.lower()
+
+
+
+def test_stale_candles_are_rejected():
+    candles = make_candles("up")
+    now = candles[-1].opened_at + timedelta(hours=2)
+    assert generate_signal("EURUSD", candles, now=now) is None
