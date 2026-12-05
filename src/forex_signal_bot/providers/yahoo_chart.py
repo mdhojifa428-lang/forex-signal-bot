@@ -1,0 +1,65 @@
+"""Experimental public Yahoo chart adapter; unofficial and not guaranteed stable."""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from decimal import Decimal
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+from ..quality import Candle
+
+YAHOO_SYMBOLS = {
+    "EURUSD": "EURUSD=X", "GBPUSD": "GBPUSD=X", "USDJPY": "USDJPY=X",
+    "USDCHF": "USDCHF=X", "USDCAD": "USDCAD=X", "AUDUSD": "AUDUSD=X",
+    "NZDUSD": "NZDUSD=X", "XAUUSD": "XAUUSD=X",
+}
+
+
+class MarketDataError(RuntimeError):
+    pass
+
+
+def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
+                  timeout: int = 15) -> list[Candle]:
+    """Fetch indicative OHLC bars. Yahoo is not a broker quote/execution feed."""
+    key = symbol.upper()
+    ticker = YAHOO_SYMBOLS.get(key)
+    if ticker is None:
+        raise ValueError(f"unsupported symbol: {key}")
+    if interval not in {"1m", "2m", "5m", "15m", "30m", "60m", "1d"}:
+        raise ValueError("unsupported interval")
+    if period not in {"1d", "5d", "1mo", "3mo"}:
+        raise ValueError("unsupported period")
+
+    url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(ticker, safe='')}"
+           f"?range={period}&interval={interval}")
+    request = Request(url, headers={"User-Agent": "Mozilla/5.0 forex-signal-bot/0.1"})
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+        raise MarketDataError("market data request failed or provider rate-limited it") from exc
+
+    try:
+        result = payload["chart"]["result"][0]
+        timestamps = result["timestamp"]
+        quote_data = result["indicators"]["quote"][0]
+        rows = []
+        for index, timestamp in enumerate(timestamps):
+            values = [quote_data[field][index] for field in ("open", "high", "low", "close")]
+            if any(value is None for value in values):
+                continue
+            volume = quote_data.get("volume", [None] * len(timestamps))[index]
+            rows.append(Candle(
+                opened_at=datetime.fromtimestamp(timestamp, tz=timezone.utc),
+                open=Decimal(str(values[0])), high=Decimal(str(values[1])),
+                low=Decimal(str(values[2])), close=Decimal(str(values[3])),
+                volume=Decimal(str(volume)) if volume is not None else None,
+            ))
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise MarketDataError("provider returned an unexpected chart response") from exc
+    if not rows:
+        raise MarketDataError(f"provider returned no usable candles for {key}")
+    return rows
