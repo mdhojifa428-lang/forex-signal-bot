@@ -1,0 +1,113 @@
+"""SQLite paper-trade journal; tracks hypothetical outcomes only, never places orders."""
+from __future__ import annotations
+
+import sqlite3
+from decimal import Decimal
+from pathlib import Path
+
+from .quality import Candle
+from .strategy import Signal
+
+D = Decimal
+
+
+def _connect(path: str | Path):
+    connection = sqlite3.connect(str(path))
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def initialize(path: str | Path) -> None:
+    with _connect(path) as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS paper_trades (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                signal_key TEXT NOT NULL UNIQUE,
+                symbol TEXT NOT NULL,
+                direction TEXT NOT NULL,
+                entry TEXT NOT NULL,
+                stop_loss TEXT NOT NULL,
+                tp1 TEXT NOT NULL,
+                tp2 TEXT NOT NULL,
+                tp3 TEXT NOT NULL,
+                hit_level INTEGER NOT NULL DEFAULT 0,
+                realized_r TEXT NOT NULL DEFAULT '0',
+                status TEXT NOT NULL DEFAULT 'OPEN',
+                last_candle TEXT,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+
+def register_signal(path: str | Path, signal: Signal) -> bool:
+    """Return True only when a previously unseen signal candle is registered."""
+    initialize(path)
+    key = f"{signal.symbol}:{signal.direction}:{signal.candle_time.isoformat()}"
+    with _connect(path) as db:
+        cursor = db.execute("""
+            INSERT OR IGNORE INTO paper_trades
+            (signal_key,symbol,direction,entry,stop_loss,tp1,tp2,tp3,created_at)
+            VALUES (?,?,?,?,?,?,?,?,?)
+        """, (key, signal.symbol, signal.direction, str(signal.entry),
+              str(signal.stop_loss), *(str(x) for x in signal.take_profits),
+              signal.generated_at.isoformat()))
+        return cursor.rowcount == 1
+
+
+def process_candle(path: str | Path, symbol: str, candle: Candle) -> int:
+    """Update open paper trades for a closed candle; SL wins ambiguous same-bar touches."""
+    initialize(path)
+    updated = 0
+    with _connect(path) as db:
+        rows = db.execute(
+            "SELECT * FROM paper_trades WHERE symbol=? AND status='OPEN'",
+            (symbol.upper(),),
+        ).fetchall()
+        for row in rows:
+            stamp = candle.opened_at.isoformat()
+            if row["last_candle"] and stamp <= row["last_candle"]:
+                continue
+            buy = row["direction"] == "BUY"
+            stop = D(row["stop_loss"])
+            targets = (D(row["tp1"]), D(row["tp2"]), D(row["tp3"]))
+            stop_hit = candle.low <= stop if buy else candle.high >= stop
+            target_hit = [
+                candle.high >= target if buy else candle.low <= target
+                for target in targets
+            ]
+            level = int(row["hit_level"])
+            realized = D(row["realized_r"])
+            status = "OPEN"
+
+            # A candle touching stop and any not-yet-counted target is ambiguous;
+            # conservatively assume the stop happened first.
+            if stop_hit:
+                remaining = 3 - level
+                realized -= D(remaining) / D(3)
+                status = "STOPPED"
+            else:
+                while level < 3 and target_hit[level]:
+                    level += 1
+                    realized += D(level) / D(3)
+                if level == 3:
+                    status = "TP3_COMPLETE"
+
+            db.execute("""
+                UPDATE paper_trades
+                SET hit_level=?, realized_r=?, status=?, last_candle=?
+                WHERE id=?
+            """, (level, str(realized), status, stamp, row["id"]))
+            updated += 1
+    return updated
+
+
+def list_trades(path: str | Path, *, status: str | None = None) -> list[dict]:
+    initialize(path)
+    with _connect(path) as db:
+        if status:
+            rows = db.execute(
+                "SELECT * FROM paper_trades WHERE status=? ORDER BY id DESC", (status,)
+            ).fetchall()
+        else:
+            rows = db.execute("SELECT * FROM paper_trades ORDER BY id DESC").fetchall()
+        return [dict(row) for row in rows]
