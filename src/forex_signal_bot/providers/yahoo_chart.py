@@ -23,7 +23,7 @@ class MarketDataError(RuntimeError):
 
 def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
                   timeout: int = 15) -> list[Candle]:
-    """Fetch indicative OHLC bars. Yahoo is not a broker quote/execution feed."""
+    """Fetch indicative OHLC bars; discard the newest possibly incomplete bar."""
     key = symbol.upper()
     ticker = YAHOO_SYMBOLS.get(key)
     if ticker is None:
