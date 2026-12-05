@@ -22,6 +22,7 @@ class Signal:
     score: int
     reasons: tuple[str, ...]
     generated_at: datetime
+    candle_time: datetime
 
 
 def _ema(values: Sequence[Decimal], period: int) -> Decimal:
@@ -54,12 +55,18 @@ def generate_signal(
     now: datetime,
     quality_config: QualityConfig = QualityConfig(min_candles=60),
     breakout_period: int = 20,
+    max_candle_age_seconds: int = 900,
 ) -> Signal | None:
     """Return a signal only on a confirmed close beyond prior range + EMA trend."""
     if breakout_period < 5:
         raise ValueError("breakout_period must be at least 5")
     quality = check_candles(candles, config=quality_config)
     if not quality.accepted or len(candles) < max(60, breakout_period + 2):
+        return None
+    if max_candle_age_seconds < 1 or now.tzinfo is None:
+        return None
+    age = (now.astimezone().astimezone(last_timezone := now.tzinfo) - candles[-1].opened_at.astimezone(last_timezone)).total_seconds()
+    if age < 0 or age > max_candle_age_seconds:
         return None
 
     closes = [c.close for c in candles]
@@ -98,5 +105,5 @@ def generate_signal(
         score=score,
         reasons=("20/50 EMA trend alignment", f"{breakout_period}-candle close breakout",
                  "ATR-based risk levels"),
-        generated_at=now,
+        generated_at=now, candle_time=last.opened_at,
     )
