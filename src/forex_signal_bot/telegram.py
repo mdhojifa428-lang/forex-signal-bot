@@ -24,6 +24,6 @@ def send_message(token: str, chat_id: str, text: str, *, timeout: int = 15) -> N
             payload = json.loads(response.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, ValueError) as exc:
         # Avoid including request URLs in exceptions because they contain the token.
-        raise TelegramError("Telegram request failed; check network and bot configuration") from exc
+        raise TelegramError("Telegram request failed; check network and bot configuration") from None
     if not payload.get("ok"):
         raise TelegramError("Telegram rejected the message; check chat ID and bot permissions")
