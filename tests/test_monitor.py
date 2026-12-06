@@ -48,3 +48,27 @@ def test_failed_telegram_alert_is_retried_on_next_scan(tmp_path, monkeypatch):
 
     assert len(attempts) == 2
     assert list_pending_notifications(db_path, "EURUSD") == []
+
+
+def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monkeypatch):
+    candles = [
+        Candle(
+            opened_at=datetime(2025, 1, 1, hour, tzinfo=timezone.utc),
+            open=D("1.1"), high=D("1.11"), low=D("1.09"), close=D("1.1"),
+        )
+        for hour in (0, 1, 2)
+    ]
+    processed = []
+    monkeypatch.setattr(monitor, "fetch_candles", lambda symbol: candles)
+    monkeypatch.setattr(monitor, "generate_signal", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        monitor, "process_candle",
+        lambda path, symbol, candle: processed.append(candle.opened_at),
+    )
+
+    monitor.run_monitor(
+        poll_seconds=60, symbols=("EURUSD",), paper_db_path=str(tmp_path / "paper.sqlite"),
+        once=True,
+    )
+
+    assert processed == [candle.opened_at for candle in candles]
