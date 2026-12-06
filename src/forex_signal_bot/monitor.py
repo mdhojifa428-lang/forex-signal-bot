@@ -10,6 +10,7 @@ from .formatting import format_signal
 from .paper import (
     list_pending_notifications,
     mark_notification_sent,
+    process_candle,
     process_candle_with_notifications,
     list_pending_outcome_notifications,
     mark_outcome_notification_sent,
