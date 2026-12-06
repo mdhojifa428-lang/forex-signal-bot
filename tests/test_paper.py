@@ -111,3 +111,35 @@ def test_all_targets_complete_trade(tmp_path):
     trade = list_trades(path)[0]
     assert trade["status"] == "TP3_COMPLETE"
     assert D(trade["realized_r"]) == D("2")
+
+
+def test_daily_report_summarizes_only_selected_utc_entry_date(tmp_path):
+    from datetime import date
+    from forex_signal_bot.paper import daily_report
+
+    path = tmp_path / "paper.sqlite"
+    assert register_signal(path, signal(), notification_text="BUY EURUSD")
+    report = daily_report(path, day=date(2025, 1, 1))
+    assert report == {
+        "day": "2025-01-01",
+        "total": 1,
+        "open": 1,
+        "tp3_complete": 0,
+        "stopped": 0,
+        "pending_notifications": 1,
+        "realized_r": D("0"),
+    }
+    assert daily_report(path, day=date(2025, 1, 2))["total"] == 0
+
+
+def test_daily_report_includes_partial_realized_r(tmp_path):
+    from datetime import date
+    from forex_signal_bot.paper import daily_report
+
+    path = tmp_path / "paper.sqlite"
+    register_signal(path, signal())
+    process_candle(path, "EURUSD", bar(1, "1.10", "1.115"))
+    process_candle(path, "EURUSD", bar(2, "1.08", "1.105"))
+    report = daily_report(path, day=date(2025, 1, 1))
+    assert report["stopped"] == 1
+    assert report["realized_r"] < 0
