@@ -61,7 +61,7 @@ def test_backtest_scales_out_at_all_three_targets():
     assert report.trades[0].outcome == "TP3"
     assert abs(report.trades[0].r_multiple - D("2")) < D("1e-20")
     assert report.wins == 1
-    assert report.expectancy_r == D("2")
+    assert abs(report.expectancy_r - D("2")) < D("1e-20")
 
 
 def test_stop_wins_when_stop_and_target_are_touched_in_same_bar():
