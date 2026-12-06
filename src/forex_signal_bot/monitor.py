@@ -21,6 +21,16 @@ from .telegram import send_message
 log = logging.getLogger(__name__)
 
 
+def _deliver_pending(*, db_path: str, symbol: str,
+                     telegram_token: str, telegram_chat_id: str) -> None:
+    for item in list_pending_notifications(db_path, symbol):
+        if telegram_token and telegram_chat_id:
+            send_message(telegram_token, telegram_chat_id, item["notification_text"])
+        else:
+            print(item["notification_text"], flush=True)
+        mark_notification_sent(db_path, item["id"])
+
+
 def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 telegram_token: str = "", telegram_chat_id: str = "",
                 paper_db_path: str = "data/paper_trades.sqlite3",
@@ -31,6 +41,11 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
     while True:
         for symbol in symbols:
             try:
+                # Retry older queued alerts even when the market-data provider is down.
+                _deliver_pending(
+                    db_path=paper_db_path, symbol=symbol,
+                    telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
+                )
                 candles = fetch_candles(symbol)
                 if not candles:
                     log.warning("%s: provider returned no candles", symbol)
@@ -47,17 +62,14 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         log.info("New paper signal: %s %s", signal.symbol, signal.direction)
                     else:
                         log.info("%s: duplicate signal already journaled", symbol)
+                    # Deliver a newly registered alert immediately. If delivery fails,
+                    # it remains pending for the next polling cycle.
+                    _deliver_pending(
+                        db_path=paper_db_path, symbol=symbol,
+                        telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
+                    )
                 else:
                     log.info("%s: no signal (strategy conditions not met)", symbol)
-
-                # Deliver queued notifications after registration. Failed Telegram
-                # sends remain pending and are retried on a later polling cycle.
-                for item in list_pending_notifications(paper_db_path, symbol):
-                    if telegram_token and telegram_chat_id:
-                        send_message(telegram_token, telegram_chat_id, item["notification_text"])
-                    else:
-                        print(item["notification_text"], flush=True)
-                    mark_notification_sent(paper_db_path, item["id"])
             except Exception as exc:  # one provider/notification failure must not stop the watchlist
                 log.warning("%s: scan/notification failed (%s)", symbol, type(exc).__name__)
         if once:
