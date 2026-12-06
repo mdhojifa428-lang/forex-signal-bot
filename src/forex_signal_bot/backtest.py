@@ -1,8 +1,10 @@
-"""Small, conservative research backtester; not a promise of future performance."""
+"""Conservative research backtester with partial exits and execution costs.
+
+This is a simplified OHLC simulation, not a broker execution emulator.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from decimal import Decimal
 from typing import Sequence
 
@@ -41,13 +43,23 @@ def run_backtest(
     warmup: int = 60,
     max_holding_bars: int = 48,
     slippage: Decimal = D("0"),
+    spread: Decimal = D("0"),
 ) -> BacktestReport:
-    """Enter next bar open; if SL and TP touched in one bar, conservatively count SL."""
-    if slippage < 0 or max_holding_bars < 1:
-        raise ValueError("slippage must be non-negative and holding bars positive")
+    """Enter at the next bar open and scale out one-third at each target.
+
+    spread is the full quoted spread in price units. slippage is adverse
+    price movement per side, also in price units. Both are applied to entry
+    and every exit. When stop and target are touched in one OHLC bar, the
+    stop is assumed to occur first. This cannot determine the true intrabar
+    price path.
+    """
+    if slippage < 0 or spread < 0 or max_holding_bars < 1 or warmup < 1:
+        raise ValueError("costs must be non-negative; holding bars and warmup must be positive")
+
     results: list[TradeResult] = []
     equity = peak = drawdown = D("0")
     i = max(warmup, 60)
+    half_spread = spread / D("2")
     while i < len(candles) - 1:
         history = candles[:i + 1]
         signal = generate_signal(
@@ -58,41 +70,69 @@ def run_backtest(
             i += 1
             continue
 
-        entry = candles[i + 1].open
+        is_buy = signal.direction == "BUY"
+        direction_sign = D("1") if is_buy else D("-1")
+        entry_cost = half_spread + slippage
+        entry = candles[i + 1].open + entry_cost if is_buy else candles[i + 1].open - entry_cost
         risk = signal.risk_distance
-        if signal.direction == "BUY":
-            entry += slippage
+        if risk <= 0:
+            i += 1
+            continue
+
+        if is_buy:
             stop = entry - risk
-            targets = (entry + risk, entry + 2*risk, entry + 3*risk)
+            targets = (entry + risk, entry + 2 * risk, entry + 3 * risk)
         else:
-            entry -= slippage
             stop = entry + risk
-            targets = (entry - risk, entry - 2*risk, entry - 3*risk)
+            targets = (entry - risk, entry - 2 * risk, entry - 3 * risk)
 
-        outcome, exit_price, r_value = "TIME_EXIT", candles[min(i+max_holding_bars, len(candles)-1)].close, D("0")
-        end = min(i + max_holding_bars, len(candles)-1)
-        for bar in candles[i+1:end+1]:
-            if signal.direction == "BUY":
-                hit_stop = bar.low <= stop
-                hit_target = bar.high >= targets[0]
-                if hit_stop:
-                    outcome, exit_price, r_value = "SL", stop, D("-1")
-                    break
-                if hit_target:
-                    outcome, exit_price, r_value = "TP1", targets[0], D("1")
-                    break
-            else:
-                hit_stop = bar.high >= stop
-                hit_target = bar.low <= targets[0]
-                if hit_stop:
-                    outcome, exit_price, r_value = "SL", stop, D("-1")
-                    break
-                if hit_target:
-                    outcome, exit_price, r_value = "TP1", targets[0], D("1")
-                    break
+        end = min(i + max_holding_bars, len(candles) - 1)
+        level = 0
+        outcome = "TIME_EXIT"
+        exit_price = candles[end].close
+        realized_r = D("0")
+        exit_cost = half_spread + slippage
 
-        results.append(TradeResult(symbol, signal.direction, entry, exit_price, outcome, r_value))
-        equity += r_value
+        for bar in candles[i + 1:end + 1]:
+            stop_hit = bar.low <= stop if is_buy else bar.high >= stop
+            target_hits = [
+                bar.high >= target if is_buy else bar.low <= target
+                for target in targets
+            ]
+
+            # Resolve ambiguous OHLC bars against the strategy: stop first.
+            if stop_hit:
+                fill = stop - exit_cost if is_buy else stop + exit_cost
+                remaining_fraction = D(3 - level) / D("3")
+                realized_r += remaining_fraction * direction_sign * (fill - entry) / risk
+                exit_price = fill
+                outcome = "SL" if level == 0 else f"SL_AFTER_TP{level}"
+                break
+
+            while level < 3 and target_hits[level]:
+                target = targets[level]
+                fill = target - exit_cost if is_buy else target + exit_cost
+                realized_r += (D("1") / D("3")) * direction_sign * (fill - entry) / risk
+                exit_price = fill
+                level += 1
+
+            if level == 3:
+                outcome = "TP3"
+                break
+
+        else:
+            # Close any remaining fraction at the time limit, with adverse costs.
+            if level < 3:
+                raw_exit = candles[end].close
+                fill = raw_exit - exit_cost if is_buy else raw_exit + exit_cost
+                remaining_fraction = D(3 - level) / D("3")
+                realized_r += remaining_fraction * direction_sign * (fill - entry) / risk
+                exit_price = fill
+
+        results.append(TradeResult(
+            symbol, signal.direction, entry, exit_price, outcome, realized_r
+        ))
+        equity += realized_r
         peak = max(peak, equity)
         drawdown = max(drawdown, peak - equity)
         i = end + 1
