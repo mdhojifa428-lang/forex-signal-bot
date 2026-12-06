@@ -143,3 +143,29 @@ def test_daily_report_includes_partial_realized_r(tmp_path):
     report = daily_report(path, day=date(2025, 1, 1))
     assert report["stopped"] == 1
     assert report["realized_r"] < 0
+
+
+def test_signal_candle_is_not_replayed_into_new_paper_trade(tmp_path):
+    path = tmp_path / "paper.sqlite"
+    sig = signal()
+    assert register_signal(path, sig)
+
+    # The signal is generated at this candle's close. Its earlier high/low
+    # must not be counted as movement after entry on the next polling cycle.
+    same_candle = Candle(
+        opened_at=sig.candle_time,
+        open=D("1.1"), high=D("1.14"), low=D("1.08"), close=D("1.1"),
+    )
+    assert process_candle(path, "EURUSD", same_candle) == 0
+
+    trade = list_trades(path)[0]
+    assert trade["status"] == "OPEN"
+    assert trade["hit_level"] == 0
+    assert D(trade["realized_r"]) == D("0")
+    assert trade["last_candle"] == sig.candle_time.isoformat()
+
+    # A later candle is eligible to update the paper trade.
+    later = bar(1, "1.10", "1.115")
+    assert process_candle(path, "EURUSD", later) == 1
+    trade = list_trades(path)[0]
+    assert trade["hit_level"] == 1
