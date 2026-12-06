@@ -31,6 +31,13 @@ def test_rejects_future_quote():
     assert not check_quote(q, now=NOW).accepted
 
 
+def test_rejects_non_finite_quote_prices():
+    q = Quote("EURUSD", Decimal("NaN"), Decimal("1.1001"), NOW)
+    result = check_quote(q, now=NOW)
+    assert not result.accepted
+    assert "bid and ask must be finite" in result.reasons
+
+
 def test_candle_count_is_checked():
     result = check_candles([], config=QualityConfig(min_candles=3))
     assert not result.accepted
@@ -51,3 +58,18 @@ def test_rejects_duplicate_candle_times():
     result = check_candles([c, c], config=QualityConfig(min_candles=1))
     assert not result.accepted
     assert "candle timestamps are not strictly increasing" in result.reasons
+
+
+def test_rejects_non_finite_candle_price():
+    c = Candle(NOW, Decimal("1.1"), Decimal("Infinity"), Decimal("1.0"), Decimal("1.1"))
+    result = check_candles([c], config=QualityConfig(min_candles=1))
+    assert not result.accepted
+    assert "candle 0 has a non-finite price" in result.reasons
+
+
+def test_rejects_non_finite_candle_volume():
+    c = Candle(NOW, Decimal("1.1"), Decimal("1.2"), Decimal("1.0"),
+               Decimal("1.1"), Decimal("NaN"))
+    result = check_candles([c], config=QualityConfig(min_candles=1))
+    assert not result.accepted
+    assert "candle 0 has non-finite volume" in result.reasons
