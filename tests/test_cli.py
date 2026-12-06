@@ -38,3 +38,22 @@ def test_report_command_creates_new_database_directory_without_market_scan(tmp_p
     assert "Signals: 0" in output
     assert "Research/paper results only" in output
     assert db_path.exists()
+
+
+def test_watchlist_env_selects_supported_symbols_and_removes_duplicates(monkeypatch):
+    monkeypatch.setenv("WATCHLIST_SYMBOLS", " eurusd, USDJPY,eurusd ")
+    assert cli._watchlist_from_env() == ("EURUSD", "USDJPY")
+
+
+def test_watchlist_env_defaults_to_full_watchlist(monkeypatch):
+    monkeypatch.delenv("WATCHLIST_SYMBOLS", raising=False)
+    from forex_signal_bot.symbols import DEFAULT_SYMBOLS
+    assert cli._watchlist_from_env() == DEFAULT_SYMBOLS
+
+
+def test_watchlist_env_rejects_unknown_symbols(monkeypatch):
+    monkeypatch.setenv("WATCHLIST_SYMBOLS", "EURUSD, BTCUSD")
+    import pytest
+    with pytest.raises(ValueError, match="BTCUSD"):
+        cli._watchlist_from_env()
+
