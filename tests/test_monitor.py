@@ -62,7 +62,7 @@ def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monke
     monkeypatch.setattr(monitor, "fetch_candles", lambda symbol: candles)
     monkeypatch.setattr(monitor, "generate_signal", lambda *args, **kwargs: None)
     monkeypatch.setattr(
-        monitor, "process_candle",
+        monitor, "process_candle_with_notifications",
         lambda path, symbol, candle: processed.append(candle.opened_at),
     )
 

@@ -11,6 +11,9 @@ from .paper import (
     list_pending_notifications,
     mark_notification_sent,
     process_candle,
+    process_candle_with_notifications,
+    list_pending_outcome_notifications,
+    mark_outcome_notification_sent,
     register_signal,
 )
 from .providers.yahoo_chart import fetch_candles
@@ -29,6 +32,16 @@ def _deliver_pending(*, db_path: str, symbol: str,
         else:
             print(item["notification_text"], flush=True)
         mark_notification_sent(db_path, item["id"])
+
+
+def _deliver_outcomes(*, db_path: str, symbol: str,
+                      telegram_token: str, telegram_chat_id: str) -> None:
+    for item in list_pending_outcome_notifications(db_path, symbol):
+        if telegram_token and telegram_chat_id:
+            send_message(telegram_token, telegram_chat_id, item["notification_text"])
+        else:
+            print(item["notification_text"], flush=True)
+        mark_outcome_notification_sent(db_path, item["id"])
 
 
 def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
@@ -55,7 +68,11 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 # The journal skips candles already processed for each open trade.
                 # Processing only candles[-1] could miss a TP/SL touch between polls.
                 for candle in candles:
-                    process_candle(paper_db_path, symbol, candle)
+                    process_candle_with_notifications(paper_db_path, symbol, candle)
+                    _deliver_outcomes(
+                        db_path=paper_db_path, symbol=symbol,
+                        telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
+                    )
 
                 signal = generate_signal(symbol, candles, now=datetime.now(timezone.utc))
                 if signal is not None:
