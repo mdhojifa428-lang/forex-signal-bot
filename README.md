@@ -59,13 +59,13 @@ View the local paper journal and pending notification count without contacting a
 python -m forex_signal_bot --status
 ```
 
-View today’s UTC paper-trade summary, including realized R and pending alerts, without contacting a market-data provider:
+View today’s UTC paper-trade summary, including TP1/TP2 progress, realized R, and pending alerts, without contacting a market-data provider:
 
 ```bash
 python -m forex_signal_bot --report
 ```
 
-The report groups trades by their UTC signal-creation date. Realized R is a paper-journal measure, not account-currency profit/loss.
+The report groups trades by their UTC signal-creation date and counts trades that have reached TP1 and TP2 (including trades later stopped or completed). Realized R is a paper-journal measure, not account-currency profit/loss.
 
 The monitor prints signals when Telegram credentials are absent. Set `POLL_INTERVAL_SECONDS` to at least 60; default is 300. Set `PAPER_DB_PATH` to change the journal location. Optionally set `WATCHLIST_SYMBOLS` in `.env` to a comma-separated subset, for example `EURUSD,GBPUSD,GOLD_FUTURES`; leave it blank to scan the full default watchlist. Unsupported symbols are rejected rather than silently ignored. The monitor currently requests 5-minute candles. This is periodic polling, not tick-by-tick monitoring. Stop with Ctrl+C.
 
