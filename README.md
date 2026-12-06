@@ -69,5 +69,15 @@ The report groups trades by their UTC signal-creation date and counts trades tha
 
 The monitor prints signals when Telegram credentials are absent. Set `POLL_INTERVAL_SECONDS` to at least 60; default is 300. Set `PAPER_DB_PATH` to change the journal location. Optionally set `WATCHLIST_SYMBOLS` in `.env` to a comma-separated subset, for example `EURUSD,GBPUSD,GOLD_FUTURES`; leave it blank to scan the full default watchlist. Unsupported symbols are rejected rather than silently ignored. The monitor currently requests 5-minute candles. This is periodic polling, not tick-by-tick monitoring. Stop with Ctrl+C.
 
+## Termux quick start
+
+After cloning the repository and adding your Telegram bot token and destination chat ID to the private `.env` file, start the monitor with:
+
+```bash
+bash run-termux.sh
+```
+
+The launcher creates `.venv` if needed, installs the local project, checks that both Telegram settings are present without displaying them, and starts periodic signal monitoring. Stop it with Ctrl+C. The launcher does not place broker orders.
+
 ## Safety and development status
 The bot does not execute trades. Validate every market-data feed and signal against the intended broker before considering any use. A green CI run confirms code tests only; it is not a performance validation.
