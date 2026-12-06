@@ -34,6 +34,18 @@ Run the polling monitor:
 python -m forex_signal_bot
 ```
 
+Run a single scan and exit:
+
+```bash
+python -m forex_signal_bot --once
+```
+
+View the local paper journal and pending notification count without contacting a market-data provider:
+
+```bash
+python -m forex_signal_bot --status
+```
+
 The monitor prints signals when Telegram credentials are absent. Set `POLL_INTERVAL_SECONDS` to at least 60; default is 300. Set `PAPER_DB_PATH` to change the journal location. The monitor currently requests 5-minute candles. This is periodic polling, not tick-by-tick monitoring. Stop with Ctrl+C.
 
 ## Safety and development status
