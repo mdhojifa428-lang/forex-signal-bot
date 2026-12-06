@@ -164,23 +164,29 @@ def daily_report(path: str | Path, *, day: date | None = None) -> dict:
     report_day = day or datetime.now(timezone.utc).date()
     with _connect(path) as db:
         rows = db.execute(
-            "SELECT status, realized_r, notification_status FROM paper_trades "
+            "SELECT status, hit_level, realized_r, notification_status FROM paper_trades "
             "WHERE substr(created_at, 1, 10)=?",
             (report_day.isoformat(),),
         ).fetchall()
     statuses: dict[str, int] = {}
     realized_r = D("0")
     pending = 0
+    tp1_reached = 0
+    tp2_reached = 0
     for row in rows:
         statuses[row["status"]] = statuses.get(row["status"], 0) + 1
         realized_r += D(row["realized_r"])
         pending += row["notification_status"] == "PENDING"
+        tp1_reached += int(row["hit_level"] >= 1)
+        tp2_reached += int(row["hit_level"] >= 2)
     return {
         "day": report_day.isoformat(),
         "total": len(rows),
         "open": statuses.get("OPEN", 0),
         "tp3_complete": statuses.get("TP3_COMPLETE", 0),
         "stopped": statuses.get("STOPPED", 0),
+        "tp1_reached": tp1_reached,
+        "tp2_reached": tp2_reached,
         "pending_notifications": pending,
         "realized_r": realized_r,
     }

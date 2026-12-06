@@ -46,6 +46,8 @@ def _print_daily_report(paper_db: str) -> None:
     print(f"Paper report (UTC): {report['day']}")
     print(f"Signals: {report['total']}")
     print(f"Open: {report['open']}")
+    print(f"TP1 reached: {report['tp1_reached']}")
+    print(f"TP2 reached: {report['tp2_reached']}")
     print(f"TP3 completed: {report['tp3_complete']}")
     print(f"Stopped: {report['stopped']}")
     print(f"Realized result: {report['realized_r']} R")
