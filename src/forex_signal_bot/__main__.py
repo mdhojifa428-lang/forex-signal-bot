@@ -40,6 +40,7 @@ def _print_status(paper_db: str, telegram_configured: bool) -> None:
 
 
 def _print_daily_report(paper_db: str) -> None:
+    Path(paper_db).parent.mkdir(parents=True, exist_ok=True)
     report = daily_report(paper_db)
     print(f"Paper report (UTC): {report['day']}")
     print(f"Signals: {report['total']}")
