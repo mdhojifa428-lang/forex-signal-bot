@@ -66,7 +66,7 @@ def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
             ))
     except MarketDataError:
         raise
-    except (KeyError, IndexError, TypeError, ValueError, OverflowError) as exc:
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError, OverflowError) as exc:
         raise MarketDataError("provider returned an unexpected chart response") from exc
 
     # Yahoo's newest intraday bar may still be forming. Drop it rather than
