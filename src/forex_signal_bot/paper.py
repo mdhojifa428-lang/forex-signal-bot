@@ -1,4 +1,4 @@
-"""SQLite paper-trade journal; tracks hypothetical outcomes only, never places orders."""
+"""SQLite paper-trade journal and durable notification outbox."""
 from __future__ import annotations
 
 import sqlite3
@@ -34,23 +34,65 @@ def initialize(path: str | Path) -> None:
                 realized_r TEXT NOT NULL DEFAULT '0',
                 status TEXT NOT NULL DEFAULT 'OPEN',
                 last_candle TEXT,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                notification_status TEXT NOT NULL DEFAULT 'PENDING',
+                notification_text TEXT NOT NULL DEFAULT ''
             )
         """)
+        # Migrate journals created by earlier releases. Existing historical
+        # trades are marked SENT so upgrading never broadcasts old signals.
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(paper_trades)")}
+        if "notification_status" not in columns:
+            db.execute(
+                "ALTER TABLE paper_trades ADD COLUMN notification_status "
+                "TEXT NOT NULL DEFAULT 'SENT'"
+            )
+        if "notification_text" not in columns:
+            db.execute(
+                "ALTER TABLE paper_trades ADD COLUMN notification_text "
+                "TEXT NOT NULL DEFAULT ''"
+            )
 
 
-def register_signal(path: str | Path, signal: Signal) -> bool:
-    """Return True only when a previously unseen signal candle is registered."""
+def register_signal(
+    path: str | Path, signal: Signal, *, notification_text: str = ""
+) -> bool:
+    """Register a new signal once and queue its notification for delivery."""
     initialize(path)
     key = f"{signal.symbol}:{signal.direction}:{signal.candle_time.isoformat()}"
     with _connect(path) as db:
         cursor = db.execute("""
             INSERT OR IGNORE INTO paper_trades
-            (signal_key,symbol,direction,entry,stop_loss,tp1,tp2,tp3,created_at)
-            VALUES (?,?,?,?,?,?,?,?,?)
+            (signal_key,symbol,direction,entry,stop_loss,tp1,tp2,tp3,created_at,
+             notification_status,notification_text)
+            VALUES (?,?,?,?,?,?,?,?,?,'PENDING',?)
         """, (key, signal.symbol, signal.direction, str(signal.entry),
               str(signal.stop_loss), *(str(x) for x in signal.take_profits),
-              signal.generated_at.isoformat()))
+              signal.generated_at.isoformat(), notification_text))
+        return cursor.rowcount == 1
+
+
+def list_pending_notifications(path: str | Path, symbol: str) -> list[dict]:
+    """Return queued notifications in creation order for one market symbol."""
+    initialize(path)
+    with _connect(path) as db:
+        rows = db.execute("""
+            SELECT id, signal_key, notification_text
+            FROM paper_trades
+            WHERE symbol=? AND notification_status='PENDING'
+            ORDER BY id ASC
+        """, (symbol.upper(),)).fetchall()
+        return [dict(row) for row in rows]
+
+
+def mark_notification_sent(path: str | Path, trade_id: int) -> bool:
+    """Mark an outbox item delivered only after its output succeeds."""
+    initialize(path)
+    with _connect(path) as db:
+        cursor = db.execute("""
+            UPDATE paper_trades SET notification_status='SENT'
+            WHERE id=? AND notification_status='PENDING'
+        """, (trade_id,))
         return cursor.rowcount == 1
 
 
