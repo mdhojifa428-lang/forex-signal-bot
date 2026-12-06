@@ -217,7 +217,7 @@ def process_candle_with_notifications(path: str | Path, symbol: str, candle: Can
                 r_value = D(current["realized_r"])
                 text = (
                     f"PROFIT UPDATE — {symbol.upper()} {current['direction']}\n"
-                    f"TP{level} reached. Paper realized result: {r_value:+} R\n"
+                    f"TP{level} reached. Paper realized result: {r_value:+.3f} R\n"
                     "Paper-trading estimate only; not live account P/L."
                 )
                 key = f"{trade_id}:TP{level}"
@@ -230,7 +230,7 @@ def process_candle_with_notifications(path: str | Path, symbol: str, candle: Can
                 result = D(current["realized_r"])
                 text = (
                     f"LOSS / STOP LOSS — {symbol.upper()} {current['direction']}\n"
-                    f"Stop Loss reached. Paper realized result: {result:+} R\n"
+                    f"Stop Loss reached. Paper realized result: {result:+.3f} R\n"
                     "Paper-trading estimate only; not live account P/L."
                 )
                 db.execute(
@@ -242,7 +242,7 @@ def process_candle_with_notifications(path: str | Path, symbol: str, candle: Can
                 result = D(current["realized_r"])
                 text = (
                     f"PROFIT — {symbol.upper()} {current['direction']}\n"
-                    f"TP3 completed. Final paper result: {result:+} R\n"
+                    f"TP3 completed. Final paper result: {result:+.3f} R\n"
                     "Paper-trading estimate only; not live account P/L."
                 )
                 db.execute(
