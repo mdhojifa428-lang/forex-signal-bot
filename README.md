@@ -8,7 +8,7 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 - Experimental Yahoo Finance chart adapter for indicative OHLC candles (not broker Bid/Ask). The newest returned bar is conservatively discarded because it may still be forming.
 - Candle quality and freshness checks, EMA 20/50 trend filter, 20-candle breakout, and ATR-based Entry/SL/TP1–TP3 levels.
 - Rule-alignment score (not a probability).
-- Optional Telegram publishing and periodic polling (default 300 seconds).
+- Optional Telegram publishing and periodic polling (default 300 seconds). Failed alert deliveries remain queued in SQLite and are retried on the next scan; an ambiguous network timeout can still cause a duplicate delivery.
 - SQLite paper journal: deduplicates signals and tracks three partial targets or stop-loss outcomes. Ambiguous same-candle stop/target touches are treated conservatively as stop-first.
 - Starter backtester for initial strategy research.
 - GitHub Actions test matrix for Python 3.11–3.14.
