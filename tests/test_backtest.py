@@ -101,3 +101,16 @@ def test_spread_and_slippage_reduce_backtest_returns():
 def test_invalid_backtest_configuration_is_rejected(kwargs):
     with pytest.raises(ValueError):
         run_backtest("EURUSD", [], **kwargs)
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"spread": D("NaN")},
+        {"spread": D("Infinity")},
+        {"slippage": D("NaN")},
+        {"slippage": D("Infinity")},
+    ],
+)
+def test_non_finite_backtest_costs_are_rejected(kwargs):
+    with pytest.raises(ValueError, match="finite"):
+        run_backtest("EURUSD", [], **kwargs)
