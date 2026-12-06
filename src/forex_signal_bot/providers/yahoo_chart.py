@@ -23,7 +23,7 @@ class MarketDataError(RuntimeError):
 
 def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
                   timeout: int = 15) -> list[Candle]:
-    """Fetch indicative OHLC bars; discard the newest possibly incomplete bar."""
+    """Fetch indicative OHLC bars and conservatively discard Yahoo's newest bar."""
     key = symbol.upper()
     ticker = YAHOO_SYMBOLS.get(key)
     if ticker is None:
@@ -32,6 +32,8 @@ def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
         raise ValueError("unsupported interval")
     if period not in {"1d", "5d", "1mo", "3mo"}:
         raise ValueError("unsupported period")
+    if timeout <= 0:
+        raise ValueError("timeout must be positive")
 
     url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(ticker, safe='')}"
            f"?range={period}&interval={interval}")
@@ -43,7 +45,10 @@ def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
         raise MarketDataError("market data request failed or provider rate-limited it") from exc
 
     try:
-        result = payload["chart"]["result"][0]
+        chart = payload["chart"]
+        if chart.get("error"):
+            raise MarketDataError("Yahoo returned a chart error")
+        result = chart["result"][0]
         timestamps = result["timestamp"]
         quote_data = result["indicators"]["quote"][0]
         rows = []
@@ -51,15 +56,23 @@ def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
             values = [quote_data[field][index] for field in ("open", "high", "low", "close")]
             if any(value is None for value in values):
                 continue
-            volume = quote_data.get("volume", [None] * len(timestamps))[index]
+            volume_values = quote_data.get("volume")
+            volume = volume_values[index] if volume_values is not None else None
             rows.append(Candle(
                 opened_at=datetime.fromtimestamp(timestamp, tz=timezone.utc),
                 open=Decimal(str(values[0])), high=Decimal(str(values[1])),
                 low=Decimal(str(values[2])), close=Decimal(str(values[3])),
                 volume=Decimal(str(volume)) if volume is not None else None,
             ))
-    except (KeyError, IndexError, TypeError, ValueError) as exc:
+    except MarketDataError:
+        raise
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError, OverflowError) as exc:
         raise MarketDataError("provider returned an unexpected chart response") from exc
+
+    # Yahoo's newest intraday bar may still be forming. Drop it rather than
+    # allowing a partial candle to trigger a breakout signal.
+    if len(rows) > 1:
+        rows = rows[:-1]
     if not rows:
-        raise MarketDataError(f"provider returned no usable candles for {key}")
+        raise MarketDataError(f"provider returned no completed usable candles for {key}")
     return rows
