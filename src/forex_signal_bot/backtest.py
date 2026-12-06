@@ -53,8 +53,14 @@ def run_backtest(
     stop is assumed to occur first. This cannot determine the true intrabar
     price path.
     """
-    if slippage < 0 or spread < 0 or max_holding_bars < 1 or warmup < 1:
-        raise ValueError("costs must be non-negative; holding bars and warmup must be positive")
+    if (
+        not slippage.is_finite() or not spread.is_finite()
+        or slippage < 0 or spread < 0
+        or max_holding_bars < 1 or warmup < 1
+    ):
+        raise ValueError(
+            "costs must be finite and non-negative; holding bars and warmup must be positive"
+        )
 
     results: list[TradeResult] = []
     equity = peak = drawdown = D("0")
