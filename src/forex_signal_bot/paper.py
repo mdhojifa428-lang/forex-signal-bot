@@ -65,10 +65,11 @@ def register_signal(
             INSERT OR IGNORE INTO paper_trades
             (signal_key,symbol,direction,entry,stop_loss,tp1,tp2,tp3,created_at,
              notification_status,notification_text)
-            VALUES (?,?,?,?,?,?,?,?,?,'PENDING',?)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)
         """, (key, signal.symbol, signal.direction, str(signal.entry),
               str(signal.stop_loss), *(str(x) for x in signal.take_profits),
-              signal.generated_at.isoformat(), notification_text))
+              signal.generated_at.isoformat(),
+              'PENDING' if notification_text else 'SENT', notification_text))
         return cursor.rowcount == 1
 
 
