@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from .monitor import run_monitor
-from .paper import list_trades
+from .paper import daily_report, list_trades
 
 
 def _load_dotenv(path=".env"):
@@ -39,6 +39,18 @@ def _print_status(paper_db: str, telegram_configured: bool) -> None:
     print("Trading mode: signal-only / paper journal; no broker orders")
 
 
+def _print_daily_report(paper_db: str) -> None:
+    report = daily_report(paper_db)
+    print(f"Paper report (UTC): {report['day']}")
+    print(f"Signals: {report['total']}")
+    print(f"Open: {report['open']}")
+    print(f"TP3 completed: {report['tp3_complete']}")
+    print(f"Stopped: {report['stopped']}")
+    print(f"Realized result: {report['realized_r']} R")
+    print(f"Pending notifications: {report['pending_notifications']}")
+    print("Research/paper results only; not live account profit or loss.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Forex and Gold Futures signal monitor"
@@ -48,6 +60,11 @@ def main(argv=None):
         "--once",
         action="store_true",
         help="scan the watchlist once and exit",
+    )
+    mode.add_argument(
+        "--report",
+        action="store_true",
+        help="show today's UTC paper-trade report without market requests",
     )
     mode.add_argument(
         "--status",
@@ -68,6 +85,9 @@ def main(argv=None):
 
     if args.status:
         _print_status(paper_db, bool(token and chat_id))
+        return
+    if args.report:
+        _print_daily_report(paper_db)
         return
 
     run_monitor(
