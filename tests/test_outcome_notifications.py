@@ -43,7 +43,7 @@ def test_tp1_and_stop_loss_queue_profit_then_loss_alerts(tmp_path):
     pending = list_pending_outcome_notifications(db, "EURUSD")
     assert len(pending) == 2
     assert "LOSS / STOP LOSS" in pending[1]["notification_text"]
-    assert "-0.3333333333333333333333333333" in pending[1]["notification_text"]
+    assert "result: -0.333 R" in pending[1]["notification_text"]
 
 
 def test_tp3_completion_queues_one_final_profit_alert(tmp_path):
@@ -56,7 +56,7 @@ def test_tp3_completion_queues_one_final_profit_alert(tmp_path):
     assert "TP1 reached" in pending[0]["notification_text"]
     assert "TP2 reached" in pending[1]["notification_text"]
     assert "TP3 completed" in pending[2]["notification_text"]
-    assert "2 R" in pending[2]["notification_text"]
+    assert "result: +2.000 R" in pending[2]["notification_text"]
 
 
 def test_outcome_alert_is_marked_sent_once(tmp_path):
