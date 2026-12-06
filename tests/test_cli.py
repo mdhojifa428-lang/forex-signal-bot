@@ -57,3 +57,33 @@ def test_watchlist_env_rejects_unknown_symbols(monkeypatch):
     with pytest.raises(ValueError, match="BTCUSD"):
         cli._watchlist_from_env()
 
+
+
+
+def test_load_dotenv_overrides_empty_environment_variables(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "TELEGRAM_BOT_TOKEN=test-token\nTELEGRAM_CHAT_ID=123456\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "")
+
+    cli._load_dotenv(env_file)
+
+    assert cli.os.environ["TELEGRAM_BOT_TOKEN"] == "test-token"
+    assert cli.os.environ["TELEGRAM_CHAT_ID"] == "123456"
+
+
+def test_load_dotenv_preserves_nonempty_environment_variables(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "TELEGRAM_BOT_TOKEN=file-token\nTELEGRAM_CHAT_ID=123456\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "existing-token")
+
+    cli._load_dotenv(env_file)
+
+    assert cli.os.environ["TELEGRAM_BOT_TOKEN"] == "existing-token"
+    assert cli.os.environ["TELEGRAM_CHAT_ID"] == "123456"
