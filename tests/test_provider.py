@@ -1,7 +1,6 @@
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
-from io import BytesIO
 
 import pytest
 
@@ -79,6 +78,23 @@ def test_chart_error_is_reported(monkeypatch):
 
         def read(self):
             return json.dumps(payload).encode("utf-8")
+
+    monkeypatch.setattr(yahoo_chart, "urlopen", lambda *args, **kwargs: FakeResponse())
+
+    with pytest.raises(MarketDataError):
+        fetch_candles("EURUSD")
+
+
+def test_malformed_chart_payload_is_reported(monkeypatch):
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps({}).encode("utf-8")
 
     monkeypatch.setattr(yahoo_chart, "urlopen", lambda *args, **kwargs: FakeResponse())
 
