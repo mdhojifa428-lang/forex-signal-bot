@@ -51,7 +51,8 @@ def run_backtest(
     price movement per side, also in price units. Both are applied to entry
     and every exit. When stop and target are touched in one OHLC bar, the
     stop is assumed to occur first. This cannot determine the true intrabar
-    price path.
+    price path. A stop gapped through at a bar open is filled at that open,
+    not at the stop level, before adverse spread/slippage costs.
     """
     if (
         not slippage.is_finite() or not spread.is_finite()
@@ -108,7 +109,14 @@ def run_backtest(
 
             # Resolve ambiguous OHLC bars against the strategy: stop first.
             if stop_hit:
-                fill = stop - exit_cost if is_buy else stop + exit_cost
+                # A gap beyond the stop executes at the first available bar
+                # price, not at the unavailable stop level.
+                if is_buy:
+                    raw_fill = min(stop, bar.open)
+                    fill = raw_fill - exit_cost
+                else:
+                    raw_fill = max(stop, bar.open)
+                    fill = raw_fill + exit_cost
                 remaining_fraction = D(3 - level) / D("3")
                 realized_r += remaining_fraction * direction_sign * (fill - entry) / risk
                 exit_price = fill
