@@ -126,6 +126,8 @@ def test_daily_report_summarizes_only_selected_utc_entry_date(tmp_path):
         "open": 1,
         "tp3_complete": 0,
         "stopped": 0,
+        "tp1_reached": 0,
+        "tp2_reached": 0,
         "pending_notifications": 1,
         "realized_r": D("0"),
     }
@@ -142,7 +144,22 @@ def test_daily_report_includes_partial_realized_r(tmp_path):
     process_candle(path, "EURUSD", bar(2, "1.08", "1.105"))
     report = daily_report(path, day=date(2025, 1, 1))
     assert report["stopped"] == 1
+    assert report["tp1_reached"] == 1
+    assert report["tp2_reached"] == 0
     assert report["realized_r"] < 0
+
+
+def test_daily_report_counts_each_partial_target_once(tmp_path):
+    from datetime import date
+    from forex_signal_bot.paper import daily_report
+
+    path = tmp_path / "paper.sqlite"
+    register_signal(path, signal())
+    process_candle(path, "EURUSD", bar(1, "1.10", "1.125"))
+    report = daily_report(path, day=date(2025, 1, 1))
+    assert report["tp1_reached"] == 1
+    assert report["tp2_reached"] == 1
+    assert report["tp3_complete"] == 0
 
 
 def test_signal_candle_is_not_replayed_into_new_paper_trade(tmp_path):
