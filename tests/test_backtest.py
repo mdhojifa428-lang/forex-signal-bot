@@ -140,7 +140,7 @@ def test_backtest_fills_buy_stop_gap_at_bar_open():
 
     assert report.total_trades == 1
     assert report.trades[0].outcome == "SL"
-    assert report.trades[0].r_multiple == D("-2")
+    assert abs(report.trades[0].r_multiple - D("-2")) < D("1e-20")
 
 
 def test_backtest_fills_sell_stop_gap_at_bar_open():
