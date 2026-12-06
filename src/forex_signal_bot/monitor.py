@@ -51,8 +51,12 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                     log.warning("%s: provider returned no candles", symbol)
                     continue
                 log.info("%s: market data OK (%d candles)", symbol, len(candles))
-                # Update older paper positions before registering a signal from this candle.
-                process_candle(paper_db_path, symbol, candles[-1])
+                # Replay every available closed candle in chronological order.
+                # The journal skips candles already processed for each open trade.
+                # Processing only candles[-1] could miss a TP/SL touch between polls.
+                for candle in candles:
+                    process_candle(paper_db_path, symbol, candle)
+
                 signal = generate_signal(symbol, candles, now=datetime.now(timezone.utc))
                 if signal is not None:
                     message = format_signal(signal)
