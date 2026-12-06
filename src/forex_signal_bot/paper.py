@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -154,3 +155,31 @@ def list_trades(path: str | Path, *, status: str | None = None) -> list[dict]:
         else:
             rows = db.execute("SELECT * FROM paper_trades ORDER BY id DESC").fetchall()
         return [dict(row) for row in rows]
+
+
+def daily_report(path: str | Path, *, day: date | None = None) -> dict:
+    """Summarize paper-trade activity for a UTC entry date."""
+    initialize(path)
+    report_day = day or datetime.now(timezone.utc).date()
+    with _connect(path) as db:
+        rows = db.execute(
+            "SELECT status, realized_r, notification_status FROM paper_trades "
+            "WHERE substr(created_at, 1, 10)=?",
+            (report_day.isoformat(),),
+        ).fetchall()
+    statuses: dict[str, int] = {}
+    realized_r = D("0")
+    pending = 0
+    for row in rows:
+        statuses[row["status"]] = statuses.get(row["status"], 0) + 1
+        realized_r += D(row["realized_r"])
+        pending += row["notification_status"] == "PENDING"
+    return {
+        "day": report_day.isoformat(),
+        "total": len(rows),
+        "open": statuses.get("OPEN", 0),
+        "tp3_complete": statuses.get("TP3_COMPLETE", 0),
+        "stopped": statuses.get("STOPPED", 0),
+        "pending_notifications": pending,
+        "realized_r": realized_r,
+    }
