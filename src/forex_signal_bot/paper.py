@@ -213,7 +213,7 @@ def process_candle_with_notifications(path: str | Path, symbol: str, candle: Can
             if current is None:
                 continue
             old_level, new_level = int(previous["hit_level"]), int(current["hit_level"])
-            for level in range(old_level + 1, new_level + 1):
+            for level in range(old_level + 1, min(new_level, 2) + 1):
                 r_value = D(current["realized_r"])
                 text = (
                     f"PROFIT UPDATE — {symbol.upper()} {current['direction']}\n"
