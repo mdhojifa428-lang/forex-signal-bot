@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .monitor import run_monitor
 from .paper import daily_report, list_trades
+from .symbols import DEFAULT_SYMBOLS
 
 
 def _load_dotenv(path=".env"):
@@ -52,6 +53,19 @@ def _print_daily_report(paper_db: str) -> None:
     print("Research/paper results only; not live account profit or loss.")
 
 
+def _watchlist_from_env() -> tuple[str, ...]:
+    raw = os.getenv("WATCHLIST_SYMBOLS", "").strip()
+    if not raw:
+        return DEFAULT_SYMBOLS
+    symbols = tuple(dict.fromkeys(part.strip().upper() for part in raw.split(",") if part.strip()))
+    if not symbols:
+        raise ValueError("WATCHLIST_SYMBOLS must contain at least one supported symbol")
+    unknown = sorted(set(symbols) - set(DEFAULT_SYMBOLS))
+    if unknown:
+        supported = ", ".join(DEFAULT_SYMBOLS)
+        raise ValueError(f"Unsupported watchlist symbol(s): {', '.join(unknown)}. Supported: {supported}")
+    return symbols
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Forex and Gold Futures signal monitor"
@@ -96,6 +110,7 @@ def main(argv=None):
         telegram_token=token,
         telegram_chat_id=chat_id,
         paper_db_path=paper_db,
+        symbols=_watchlist_from_env(),
         once=args.once,
     )
 

@@ -4,7 +4,7 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 
 ## Current features
 - Signal-only: no broker login, order placement, or automatic trading.
-- Watchlist: EURUSD, GBPUSD, USDJPY, USDCHF, USDCAD, AUDUSD, NZDUSD, and Yahoo Gold Futures (`GC=F`).
+- Default watchlist: EURUSD, GBPUSD, USDJPY, USDCHF, USDCAD, AUDUSD, NZDUSD, and Yahoo Gold Futures (`GC=F`); optionally select a subset with `WATCHLIST_SYMBOLS`.
 - Experimental Yahoo Finance chart adapter for indicative OHLC candles (not broker Bid/Ask). The newest returned bar is conservatively discarded because it may still be forming.
 - Candle quality and freshness checks, EMA 20/50 trend filter, 20-candle breakout, and ATR-based Entry/SL/TP1–TP3 levels.
 - Rule-alignment score (not a probability).
@@ -67,7 +67,7 @@ python -m forex_signal_bot --report
 
 The report groups trades by their UTC signal-creation date. Realized R is a paper-journal measure, not account-currency profit/loss.
 
-The monitor prints signals when Telegram credentials are absent. Set `POLL_INTERVAL_SECONDS` to at least 60; default is 300. Set `PAPER_DB_PATH` to change the journal location. The monitor currently requests 5-minute candles. This is periodic polling, not tick-by-tick monitoring. Stop with Ctrl+C.
+The monitor prints signals when Telegram credentials are absent. Set `POLL_INTERVAL_SECONDS` to at least 60; default is 300. Set `PAPER_DB_PATH` to change the journal location. Optionally set `WATCHLIST_SYMBOLS` in `.env` to a comma-separated subset, for example `EURUSD,GBPUSD,GOLD_FUTURES`; leave it blank to scan the full default watchlist. Unsupported symbols are rejected rather than silently ignored. The monitor currently requests 5-minute candles. This is periodic polling, not tick-by-tick monitoring. Stop with Ctrl+C.
 
 ## Safety and development status
 The bot does not execute trades. Validate every market-data feed and signal against the intended broker before considering any use. A green CI run confirms code tests only; it is not a performance validation.
