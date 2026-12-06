@@ -10,8 +10,15 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 - Rule-alignment score (not a probability).
 - Optional Telegram publishing and periodic polling (default 300 seconds). Failed alert deliveries remain queued in SQLite and are retried on the next scan; an ambiguous network timeout can still cause a duplicate delivery.
 - SQLite paper journal: deduplicates signals and tracks three partial targets or stop-loss outcomes. Ambiguous same-candle stop/target touches are treated conservatively as stop-first.
+- Broker-agnostic position-size calculator derives units from account equity, a user-supplied risk percentage, stop distance, contract value, unit step, and optional maximum units; it does not guess broker specifications.
 - Research backtester enters on the next candle, scales out one-third at TP1/TP2/TP3, resolves same-bar stop/target ambiguity as stop-first, and models configurable full spread and per-side slippage in price units.
 - GitHub Actions test matrix for Python 3.11–3.14.
+
+## Position sizing calculator
+
+The `forex_signal_bot.risk.calculate_position_size` helper is a mathematical calculator, not a recommendation to risk a particular percentage. It requires the caller to provide the instrument's correct account-currency value per full price-unit move for one unit, plus the broker's valid unit step. It rounds down and can apply a maximum-units cap. If the minimum unit step is too large for the chosen budget, it returns zero units.
+
+This helper does not infer pip value, contract size, currency conversion, leverage, margin, fees, spread, slippage, or gap risk. Its output must not be used as a live order size without independently verifying broker specifications. The project remains signal-only and does not place orders.
 
 ## Backtesting
 
