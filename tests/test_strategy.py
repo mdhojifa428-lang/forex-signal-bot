@@ -10,7 +10,6 @@ def make_candles(direction="up"):
     candles = []
     price = D("100")
     for i in range(75):
-        # Stable range, then a final close breakout after a gradual up/down trend.
         if direction == "up":
             price += D("0.05")
         else:
@@ -37,21 +36,31 @@ def test_insufficient_history_returns_no_signal():
 
 def test_signal_levels_are_ordered_for_buy():
     candles = make_candles("up")
-    # The trend/breakout conditions are intentionally tested on deterministic data.
     signal = generate_signal(
-        "EURUSD", candles, now=datetime.now(timezone.utc),
+        "EURUSD", candles, now=candles[-1].opened_at + timedelta(seconds=1),
         quality_config=QualityConfig(min_candles=60),
     )
-    if signal is not None:
-        assert signal.direction == "BUY"
-        assert signal.stop_loss < signal.entry
-        assert signal.entry < signal.take_profits[0] < signal.take_profits[1] < signal.take_profits[2]
-        assert 60 <= signal.score <= 95
+    assert signal is not None
+    assert signal.direction == "BUY"
+    assert signal.stop_loss < signal.entry
+    assert signal.entry < signal.take_profits[0] < signal.take_profits[1] < signal.take_profits[2]
+    assert 60 <= signal.score <= 95
+
+
+def test_signal_levels_are_ordered_for_sell():
+    candles = make_candles("down")
+    signal = generate_signal(
+        "EURUSD", candles, now=candles[-1].opened_at + timedelta(seconds=1),
+        quality_config=QualityConfig(min_candles=60),
+    )
+    assert signal is not None
+    assert signal.direction == "SELL"
+    assert signal.take_profits[2] < signal.take_profits[1] < signal.take_profits[0] < signal.entry
+    assert signal.entry < signal.stop_loss
 
 
 def test_score_is_not_encoded_as_probability():
     assert "probability" not in generate_signal.__doc__.lower()
-
 
 
 def test_stale_candles_are_rejected():
