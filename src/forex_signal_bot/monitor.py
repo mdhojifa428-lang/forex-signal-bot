@@ -7,13 +7,28 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 from .formatting import format_signal
-from .paper import process_candle, register_signal
+from .paper import (
+    list_pending_notifications,
+    mark_notification_sent,
+    process_candle,
+    register_signal,
+)
 from .providers.yahoo_chart import fetch_candles
 from .strategy import generate_signal
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
 
 log = logging.getLogger(__name__)
+
+
+def _deliver_pending(*, db_path: str, symbol: str,
+                     telegram_token: str, telegram_chat_id: str) -> None:
+    for item in list_pending_notifications(db_path, symbol):
+        if telegram_token and telegram_chat_id:
+            send_message(telegram_token, telegram_chat_id, item["notification_text"])
+        else:
+            print(item["notification_text"], flush=True)
+        mark_notification_sent(db_path, item["id"])
 
 
 def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
@@ -26,25 +41,37 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
     while True:
         for symbol in symbols:
             try:
+                # Retry older queued alerts even when the market-data provider is down.
+                _deliver_pending(
+                    db_path=paper_db_path, symbol=symbol,
+                    telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
+                )
                 candles = fetch_candles(symbol)
+                if not candles:
+                    log.warning("%s: provider returned no candles", symbol)
+                    continue
                 log.info("%s: market data OK (%d candles)", symbol, len(candles))
                 # Update older paper positions before registering a signal from this candle.
                 process_candle(paper_db_path, symbol, candles[-1])
                 signal = generate_signal(symbol, candles, now=datetime.now(timezone.utc))
-                if signal is None:
-                    log.info("%s: no signal (strategy conditions not met)", symbol)
-                    continue
-                if not register_signal(paper_db_path, signal):
-                    log.info("%s: duplicate signal skipped", symbol)
-                    continue
-                message = format_signal(signal)
-                log.info("New paper signal: %s %s", signal.symbol, signal.direction)
-                if telegram_token and telegram_chat_id:
-                    send_message(telegram_token, telegram_chat_id, message)
+                if signal is not None:
+                    message = format_signal(signal)
+                    if register_signal(
+                        paper_db_path, signal, notification_text=message
+                    ):
+                        log.info("New paper signal: %s %s", signal.symbol, signal.direction)
+                    else:
+                        log.info("%s: duplicate signal already journaled", symbol)
+                    # Deliver a newly registered alert immediately. If delivery fails,
+                    # it remains pending for the next polling cycle.
+                    _deliver_pending(
+                        db_path=paper_db_path, symbol=symbol,
+                        telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
+                    )
                 else:
-                    print(message, flush=True)
-            except Exception as exc:  # one provider failure must not stop the watchlist
-                log.warning("%s: data/analysis failed (%s)", symbol, type(exc).__name__)
+                    log.info("%s: no signal (strategy conditions not met)", symbol)
+            except Exception as exc:  # one provider/notification failure must not stop the watchlist
+                log.warning("%s: scan/notification failed (%s)", symbol, type(exc).__name__)
         if once:
             return
         time.sleep(poll_seconds)
