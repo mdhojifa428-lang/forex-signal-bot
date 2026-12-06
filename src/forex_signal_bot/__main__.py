@@ -17,7 +17,11 @@ def _load_dotenv(path=".env"):
                 if not line or line.startswith("#") or "=" not in line:
                     continue
                 key, value = line.split("=", 1)
-                os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+                key = key.strip()
+                value = value.strip().strip('"').strip("'")
+                # Empty exported variables should not mask values from .env.
+                if not os.environ.get(key):
+                    os.environ[key] = value
     except FileNotFoundError:
         pass
 
