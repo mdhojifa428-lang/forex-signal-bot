@@ -39,9 +39,13 @@ class QualityResult:
 
 
 def _utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
+    if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("timestamps must include a timezone")
     return value.astimezone(timezone.utc)
+
+
+def _finite(*values: Decimal) -> bool:
+    return all(value.is_finite() for value in values)
 
 
 def check_quote(
@@ -59,7 +63,9 @@ def check_quote(
     elif age > config.max_quote_age_seconds:
         reasons.append("quote is stale")
 
-    if quote.bid <= 0 or quote.ask <= 0:
+    if not _finite(quote.bid, quote.ask):
+        reasons.append("bid and ask must be finite")
+    elif quote.bid <= 0 or quote.ask <= 0:
         reasons.append("bid and ask must be positive")
     elif quote.ask < quote.bid:
         reasons.append("ask is below bid")
@@ -92,7 +98,11 @@ def check_candles(
             break
         previous_time = opened_at
 
-        if min(candle.open, candle.high, candle.low, candle.close) <= 0:
+        prices = (candle.open, candle.high, candle.low, candle.close)
+        if not _finite(*prices):
+            reasons.append(f"candle {index} has a non-finite price")
+            break
+        if min(prices) <= 0:
             reasons.append(f"candle {index} has a non-positive price")
             break
         if candle.high < max(candle.open, candle.close, candle.low):
@@ -101,8 +111,12 @@ def check_candles(
         if candle.low > min(candle.open, candle.close, candle.high):
             reasons.append(f"candle {index} low is inconsistent")
             break
-        if candle.volume is not None and candle.volume < 0:
-            reasons.append(f"candle {index} has negative volume")
-            break
+        if candle.volume is not None:
+            if not candle.volume.is_finite():
+                reasons.append(f"candle {index} has non-finite volume")
+                break
+            if candle.volume < 0:
+                reasons.append(f"candle {index} has negative volume")
+                break
 
     return QualityResult(not reasons, tuple(reasons))
