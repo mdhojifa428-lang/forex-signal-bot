@@ -71,7 +71,7 @@ def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
 
     # Yahoo's newest intraday bar may still be forming. Drop it rather than
     # allowing a partial candle to trigger a breakout signal.
-    if len(rows) > 1:
+    if rows:
         rows = rows[:-1]
     if not rows:
         raise MarketDataError(f"provider returned no completed usable candles for {key}")

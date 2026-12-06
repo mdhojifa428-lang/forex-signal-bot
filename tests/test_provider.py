@@ -100,3 +100,33 @@ def test_malformed_chart_payload_is_reported(monkeypatch):
 
     with pytest.raises(MarketDataError):
         fetch_candles("EURUSD")
+
+
+def test_fetch_rejects_single_bar_because_it_cannot_be_confirmed_complete(monkeypatch):
+    payload = {
+        "chart": {
+            "result": [{
+                "timestamp": [1_700_000_000],
+                "indicators": {"quote": [{
+                    "open": [1.1], "high": [1.2], "low": [1.0],
+                    "close": [1.15], "volume": [10],
+                }]},
+            }],
+            "error": None,
+        }
+    }
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(payload).encode("utf-8")
+
+    monkeypatch.setattr(yahoo_chart, "urlopen", lambda *args, **kwargs: FakeResponse())
+
+    with pytest.raises(MarketDataError, match="no completed usable candles"):
+        fetch_candles("EURUSD")
