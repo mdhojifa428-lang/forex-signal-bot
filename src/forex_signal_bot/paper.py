@@ -21,6 +21,15 @@ def _connect(path: str | Path):
 def initialize(path: str | Path) -> None:
     with _connect(path) as db:
         db.execute("""
+            CREATE TABLE IF NOT EXISTS outcome_notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_key TEXT NOT NULL UNIQUE,
+                symbol TEXT NOT NULL,
+                notification_text TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING'
+            )
+        """)
+        db.execute("""
             CREATE TABLE IF NOT EXISTS paper_trades (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 signal_key TEXT NOT NULL UNIQUE,
@@ -190,3 +199,77 @@ def daily_report(path: str | Path, *, day: date | None = None) -> dict:
         "pending_notifications": pending,
         "realized_r": realized_r,
     }
+
+
+def process_candle_with_notifications(path: str | Path, symbol: str, candle: Candle) -> int:
+    """Process a candle and queue Telegram alerts for new TP/SL outcomes."""
+    before = {trade["id"]: trade for trade in list_trades(path, status="OPEN")
+              if trade["symbol"] == symbol.upper()}
+    updated = process_candle(path, symbol, candle)
+    after = {trade["id"]: trade for trade in list_trades(path)}
+    with _connect(path) as db:
+        for trade_id, previous in before.items():
+            current = after.get(trade_id)
+            if current is None:
+                continue
+            old_level, new_level = int(previous["hit_level"]), int(current["hit_level"])
+            for level in range(old_level + 1, new_level + 1):
+                r_value = D(current["realized_r"])
+                text = (
+                    f"PROFIT UPDATE — {symbol.upper()} {current['direction']}\n"
+                    f"TP{level} reached. Paper realized result: {r_value:+} R\n"
+                    "Paper-trading estimate only; not live account P/L."
+                )
+                key = f"{trade_id}:TP{level}"
+                db.execute(
+                    "INSERT OR IGNORE INTO outcome_notifications "
+                    "(event_key,symbol,notification_text) VALUES (?,?,?)",
+                    (key, symbol.upper(), text),
+                )
+            if previous["status"] == "OPEN" and current["status"] == "STOPPED":
+                result = D(current["realized_r"])
+                text = (
+                    f"LOSS / STOP LOSS — {symbol.upper()} {current['direction']}\n"
+                    f"Stop Loss reached. Paper realized result: {result:+} R\n"
+                    "Paper-trading estimate only; not live account P/L."
+                )
+                db.execute(
+                    "INSERT OR IGNORE INTO outcome_notifications "
+                    "(event_key,symbol,notification_text) VALUES (?,?,?)",
+                    (f"{trade_id}:STOPPED", symbol.upper(), text),
+                )
+            elif previous["status"] == "OPEN" and current["status"] == "TP3_COMPLETE":
+                result = D(current["realized_r"])
+                text = (
+                    f"PROFIT — {symbol.upper()} {current['direction']}\n"
+                    f"TP3 completed. Final paper result: {result:+} R\n"
+                    "Paper-trading estimate only; not live account P/L."
+                )
+                db.execute(
+                    "INSERT OR IGNORE INTO outcome_notifications "
+                    "(event_key,symbol,notification_text) VALUES (?,?,?)",
+                    (f"{trade_id}:TP3_COMPLETE", symbol.upper(), text),
+                )
+    return updated
+
+
+def list_pending_outcome_notifications(path: str | Path, symbol: str) -> list[dict]:
+    initialize(path)
+    with _connect(path) as db:
+        rows = db.execute(
+            "SELECT id, notification_text FROM outcome_notifications "
+            "WHERE symbol=? AND status='PENDING' ORDER BY id",
+            (symbol.upper(),),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def mark_outcome_notification_sent(path: str | Path, notification_id: int) -> bool:
+    initialize(path)
+    with _connect(path) as db:
+        cursor = db.execute(
+            "UPDATE outcome_notifications SET status='SENT' "
+            "WHERE id=? AND status='PENDING'",
+            (notification_id,),
+        )
+        return cursor.rowcount == 1
