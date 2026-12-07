@@ -45,6 +45,13 @@ def test_signal_levels_are_ordered_for_buy():
     assert signal.stop_loss < signal.entry
     assert signal.entry < signal.take_profits[0] < signal.take_profits[1] < signal.take_profits[2]
     assert 60 <= signal.score <= 95
+    assert signal.market_regime in {"UPTREND", "DOWNTREND", "RANGE", "TRANSITION"}
+    assert signal.momentum_context in {"OVERBOUGHT", "OVERSOLD", "BULLISH", "BEARISH", "NEUTRAL"}
+    assert signal.rsi is not None and D("0") <= signal.rsi <= D("100")
+    assert signal.trend_strength_atr is not None and signal.trend_strength_atr >= 0
+    assert signal.median_candle_interval_seconds == 300
+    assert signal.irregular_intervals == 0
+    assert signal.zero_range_candles == 0
 
 
 def test_signal_levels_are_ordered_for_sell():
