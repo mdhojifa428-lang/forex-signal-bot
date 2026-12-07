@@ -33,6 +33,8 @@ def test_signal_card_has_clear_order_timeframe_status_and_usage_instructions():
     assert "do not chase it" in message
     assert "TP/SL outcome alerts" in message
     assert "not a win rate" in message
+    assert "<b>MARKET CONTEXT</b>" in message
+    assert "<b>DATA CHECK</b>" in message
 
 
 def test_signal_card_escapes_dynamic_html():
