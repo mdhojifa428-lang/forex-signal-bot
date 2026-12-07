@@ -51,3 +51,34 @@ def test_successful_api_response_returns_normally(monkeypatch):
     monkeypatch.setattr(telegram, "urlopen", lambda *args, **kwargs: Response())
 
     assert send_message("token", "channel", "hello") is None
+
+
+def test_html_parse_mode_is_included_only_when_requested(monkeypatch):
+    from urllib.parse import parse_qs
+
+    captured = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b'{"ok": true}'
+
+    def fake_urlopen(request, timeout):
+        captured["fields"] = parse_qs(request.data.decode())
+        return Response()
+
+    monkeypatch.setattr(telegram, "urlopen", fake_urlopen)
+    send_message("token", "channel", "<b>BUY</b>", parse_mode="HTML")
+
+    assert captured["fields"]["parse_mode"] == ["HTML"]
+    assert captured["fields"]["text"] == ["<b>BUY</b>"]
+
+
+def test_unsupported_parse_mode_is_rejected():
+    with pytest.raises(ValueError, match="parse_mode"):
+        send_message("token", "channel", "hello", parse_mode="Markdown")
