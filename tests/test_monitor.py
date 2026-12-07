@@ -23,7 +23,7 @@ def test_failed_telegram_alert_is_retried_on_next_scan(tmp_path, monkeypatch):
         opened_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
         open=D("1.1"), high=D("1.12"), low=D("1.08"), close=D("1.1"),
     )
-    monkeypatch.setattr(monitor, "fetch_candles", lambda symbol: [candle])
+    monkeypatch.setattr(monitor, "fetch_candles", lambda symbol, **kwargs: [candle])
     monkeypatch.setattr(monitor, "generate_signal", lambda *args, **kwargs: make_signal())
 
     attempts = []
@@ -39,16 +39,49 @@ def test_failed_telegram_alert_is_retried_on_next_scan(tmp_path, monkeypatch):
     monitor.run_monitor(
         poll_seconds=60, symbols=("EURUSD",), telegram_token="token",
         telegram_chat_id="chat", paper_db_path=str(db_path), once=True,
+        timeframe="15m",
     )
     assert len(list_pending_notifications(db_path, "EURUSD")) == 1
 
     monitor.run_monitor(
         poll_seconds=60, symbols=("EURUSD",), telegram_token="token",
         telegram_chat_id="chat", paper_db_path=str(db_path), once=True,
+        timeframe="15m",
     )
 
     assert len(attempts) == 2
     assert list_pending_notifications(db_path, "EURUSD") == []
+
+
+def test_monitor_passes_selected_timeframe_to_provider_and_strategy(tmp_path, monkeypatch):
+    candle = Candle(
+        opened_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+        open=D("1.1"), high=D("1.12"), low=D("1.08"), close=D("1.1"),
+    )
+    calls = {}
+    monkeypatch.setattr(monitor, "fetch_candles",
+                        lambda symbol, **kwargs: (calls.update(provider=kwargs) or [candle]))
+    monkeypatch.setattr(monitor, "generate_signal",
+                        lambda *args, **kwargs: calls.update(strategy=kwargs) or None)
+    monkeypatch.setattr(monitor, "process_candle_with_notifications", lambda *args: 0)
+
+    monitor.run_monitor(
+        poll_seconds=60, symbols=("EURUSD",), paper_db_path=str(tmp_path / "paper.sqlite"),
+        once=True, timeframe="15m",
+    )
+
+    assert calls["provider"]["interval"] == "15m"
+    assert calls["strategy"]["timeframe"] == "15m"
+
+
+def test_monitor_rejects_unsupported_timeframe(tmp_path):
+    import pytest
+    with pytest.raises(ValueError, match="timeframe"):
+        monitor.run_monitor(
+            poll_seconds=60, symbols=("EURUSD",),
+            paper_db_path=str(tmp_path / "paper.sqlite"), once=True, timeframe="1h",
+        )
+
 
 
 def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monkeypatch):
@@ -60,7 +93,7 @@ def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monke
         for hour in (0, 1, 2)
     ]
     processed = []
-    monkeypatch.setattr(monitor, "fetch_candles", lambda symbol: candles)
+    monkeypatch.setattr(monitor, "fetch_candles", lambda symbol, **kwargs: candles)
     monkeypatch.setattr(monitor, "generate_signal", lambda *args, **kwargs: None)
     monkeypatch.setattr(
         monitor, "process_candle_with_notifications",
@@ -68,8 +101,8 @@ def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monke
     )
 
     monitor.run_monitor(
-        poll_seconds=60, symbols=("EURUSD",), paper_db_path=str(tmp_path / "paper.sqlite"),
-        once=True,
+        poll_seconds=60, symbols=("EURUSD",),
+        paper_db_path=str(tmp_path / "paper.sqlite"), once=True,
     )
 
     assert processed == [candle.opened_at for candle in candles]

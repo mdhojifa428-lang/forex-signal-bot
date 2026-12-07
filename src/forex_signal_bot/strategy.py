@@ -7,8 +7,10 @@ from decimal import Decimal
 from typing import Sequence
 
 from .quality import Candle, QualityConfig, check_candles
+from .research import analyze_market, diagnose_candles
 
 D = Decimal
+SUPPORTED_TIMEFRAMES = ("5m", "15m")
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,14 @@ class Signal:
     reasons: tuple[str, ...]
     generated_at: datetime
     candle_time: datetime
+    timeframe: str = "5m"
+    market_regime: str = "UNKNOWN"
+    momentum_context: str = "UNKNOWN"
+    rsi: Decimal | None = None
+    trend_strength_atr: Decimal | None = None
+    median_candle_interval_seconds: int | None = None
+    irregular_intervals: int = 0
+    zero_range_candles: int = 0
 
 
 def _ema(values: Sequence[Decimal], period: int) -> Decimal:
@@ -56,10 +66,13 @@ def generate_signal(
     quality_config: QualityConfig = QualityConfig(min_candles=60),
     breakout_period: int = 20,
     max_candle_age_seconds: int = 900,
+    timeframe: str = "5m",
 ) -> Signal | None:
     """Return a signal only on a confirmed close beyond prior range + EMA trend."""
     if breakout_period < 5:
         raise ValueError("breakout_period must be at least 5")
+    if timeframe not in SUPPORTED_TIMEFRAMES:
+        raise ValueError(f"timeframe must be one of: {', '.join(SUPPORTED_TIMEFRAMES)}")
     quality = check_candles(candles, config=quality_config)
     if not quality.accepted or len(candles) < max(60, breakout_period + 2):
         return None
@@ -96,6 +109,10 @@ def generate_signal(
         stop = entry + risk
         targets = (entry - risk, entry - risk * 2, entry - risk * 3)
 
+    # Active skill-derived context: descriptive only; it does not alter BUY/SELL rules.
+    market = analyze_market(candles)
+    data = diagnose_candles(candles)
+
     # This is a rule-alignment score, deliberately not a probability.
     separation = abs(ema_fast - ema_slow) / atr
     score = min(95, 60 + int(min(separation, D("3")) * D("10")))
@@ -105,5 +122,10 @@ def generate_signal(
         score=score,
         reasons=("20/50 EMA trend alignment", f"{breakout_period}-candle close breakout",
                  "ATR-based risk levels"),
-        generated_at=now, candle_time=last.opened_at,
+        generated_at=now, candle_time=last.opened_at, timeframe=timeframe,
+        market_regime=market.regime, momentum_context=market.momentum,
+        rsi=market.rsi, trend_strength_atr=market.trend_strength_atr,
+        median_candle_interval_seconds=data.median_interval_seconds,
+        irregular_intervals=data.irregular_intervals,
+        zero_range_candles=data.zero_range_candles,
     )
