@@ -8,6 +8,7 @@ from .monitor import run_monitor
 from .providers.yahoo_chart import fetch_candles
 from .research import analyze_market, diagnose_candles
 from .paper import daily_report, list_trades
+from .strategy import SUPPORTED_TIMEFRAMES
 from .symbols import DEFAULT_SYMBOLS
 
 
@@ -21,7 +22,6 @@ def _load_dotenv(path=".env"):
                 key, value = line.split("=", 1)
                 key = key.strip()
                 value = value.strip().strip('"').strip("'")
-                # Empty exported variables should not mask values from .env.
                 if not os.environ.get(key):
                     os.environ[key] = value
     except FileNotFoundError:
@@ -35,7 +35,6 @@ def _print_status(paper_db: str, telegram_configured: bool) -> None:
     for trade in trades:
         statuses[trade["status"]] = statuses.get(trade["status"], 0) + 1
     pending = sum(trade["notification_status"] == "PENDING" for trade in trades)
-
     print("Forex Signal Bot — local status")
     print(f"Telegram: {'configured' if telegram_configured else 'not configured'}")
     print(f"Total paper signals: {len(trades)}")
@@ -74,38 +73,29 @@ def _watchlist_from_env() -> tuple[str, ...]:
         raise ValueError(f"Unsupported watchlist symbol(s): {', '.join(unknown)}. Supported: {supported}")
     return symbols
 
+
+def _timeframe_from_env() -> str:
+    timeframe = os.getenv("SIGNAL_TIMEFRAME", "5m").strip().lower()
+    if timeframe not in SUPPORTED_TIMEFRAMES:
+        supported = ", ".join(SUPPORTED_TIMEFRAMES)
+        raise ValueError(f"SIGNAL_TIMEFRAME must be one of: {supported}")
+    return timeframe
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(
-        description="Forex and Gold Futures signal monitor"
-    )
+    parser = argparse.ArgumentParser(description="Forex and Gold Futures signal monitor")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--once",
-        action="store_true",
-        help="scan the watchlist once and exit",
-    )
-    mode.add_argument(
-        "--report",
-        action="store_true",
-        help="show today's UTC paper-trade report without market requests",
-    )
-    mode.add_argument(
-        "--status",
-        action="store_true",
-        help="show local paper-trading and notification status without market requests",
-    )
-    mode.add_argument(
-        "--research",
-        metavar="SYMBOL",
-        help="show data diagnostics and market regime context for one supported symbol",
-    )
+    mode.add_argument("--once", action="store_true", help="scan the watchlist once and exit")
+    mode.add_argument("--report", action="store_true",
+                      help="show today's UTC paper-trade report without market requests")
+    mode.add_argument("--status", action="store_true",
+                      help="show local paper-trading and notification status without market requests")
+    mode.add_argument("--research", metavar="SYMBOL",
+                      help="show data diagnostics and market regime context for one supported symbol")
     args = parser.parse_args(argv)
 
     _load_dotenv()
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
-    )
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     poll_seconds = int(os.getenv("POLL_INTERVAL_SECONDS", "300"))
     token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
@@ -142,8 +132,9 @@ def main(argv=None):
         paper_db_path=paper_db,
         symbols=_watchlist_from_env(),
         once=args.once,
+        timeframe=_timeframe_from_env(),
     )
 
 
-if __name__ == "__main__":
+if __ result:
     main()
