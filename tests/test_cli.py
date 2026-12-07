@@ -87,3 +87,30 @@ def test_load_dotenv_preserves_nonempty_environment_variables(tmp_path, monkeypa
 
     assert cli.os.environ["TELEGRAM_BOT_TOKEN"] == "existing-token"
     assert cli.os.environ["TELEGRAM_CHAT_ID"] == "123456"
+
+
+def test_research_command_prints_market_context_without_starting_monitor(monkeypatch, capsys):
+    from decimal import Decimal as D
+    from datetime import datetime, timezone
+    from forex_signal_bot.quality import Candle
+    from forex_signal_bot.research import MarketSnapshot, DataDiagnostics
+
+    rows = [Candle(datetime(2026, 1, 1, tzinfo=timezone.utc), D("1.1"),
+                   D("1.2"), D("1.0"), D("1.1"))] * 60
+    snapshot = MarketSnapshot("RANGE", "NEUTRAL", D("1.1"), D("1.1"),
+                              D("0.01"), D("0.9"), D("50"), D("0"),
+                              ("EMA separation: 0.00 ATR",))
+    diagnostics = DataDiagnostics(60, 300, 0, 300, 0)
+    monkeypatch.setattr(cli, "_load_dotenv", lambda: None)
+    monkeypatch.setattr(cli, "fetch_candles", lambda symbol: rows)
+    monkeypatch.setattr(cli, "analyze_market", lambda candles: snapshot)
+    monkeypatch.setattr(cli, "diagnose_candles", lambda candles: diagnostics)
+    monkeypatch.setattr(cli, "run_monitor",
+                        lambda **kwargs: (_ for _ in ()).throw(AssertionError("monitor should not run")))
+
+    cli.main(["--research", "EURUSD"])
+
+    output = capsys.readouterr().out
+    assert "Market regime: RANGE" in output
+    assert "Momentum context: NEUTRAL" in output
+    assert "not a buy/sell signal" in output
