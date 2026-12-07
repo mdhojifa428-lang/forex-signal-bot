@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 
 from .monitor import run_monitor
+from .providers.yahoo_chart import fetch_candles
+from .research import analyze_market, diagnose_candles
 from .paper import daily_report, list_trades
 from .symbols import DEFAULT_SYMBOLS
 
