@@ -20,6 +20,9 @@ def format_signal(signal: Signal) -> str:
     reasons = "\n".join(f"• {escape(reason, quote=False)}" for reason in signal.reasons)
     candle_utc = _stamp(signal.candle_time, timezone.utc)
     generated_bdt = _stamp(signal.generated_at, BDT)
+    rsi = f"{signal.rsi:.1f}" if signal.rsi is not None else "N/A"
+    trend = f"{signal.trend_strength_atr:.2f}" if signal.trend_strength_atr is not None else "N/A"
+    cadence = f"{signal.median_candle_interval_seconds}s" if signal.median_candle_interval_seconds is not None else "N/A"
 
     return (
         f"📊 <b>FOREX SIGNAL  |  {symbol}</b>\n"
@@ -41,10 +44,10 @@ def format_signal(signal: Signal) -> str:
         "<b>MARKET CONTEXT</b>\\n"
         f"Regime: <code>{escape(signal.market_regime, quote=False)}</code> | "
         f"Momentum: <code>{escape(signal.momentum_context, quote=False)}</code>\\n"
-        f"RSI(14): <code>{signal.rsi:.1f}</code> | "
-        f"Trend: <code>{signal.trend_strength_atr:.2f} ATR</code>\\n"
+        f"RSI(14): <code>{rsi}</code> | "
+        f"Trend: <code>{trend} ATR</code>\\n"
         "<b>DATA CHECK</b>\\n"
-        f"Median candle gap: <code>{signal.median_candle_interval_seconds}s</code> | "
+        f"Median candle gap: <code>{cadence}</code> | "
         f"Irregular: <code>{signal.irregular_intervals}</code> | "
         f"Flat bars: <code>{signal.zero_range_candles}</code>\\n"
         f"<b>Why this signal?</b>\n{reasons}\n"
