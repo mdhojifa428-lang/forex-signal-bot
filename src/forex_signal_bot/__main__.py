@@ -94,6 +94,11 @@ def main(argv=None):
         action="store_true",
         help="show local paper-trading and notification status without market requests",
     )
+    mode.add_argument(
+        "--research",
+        metavar="SYMBOL",
+        help="show data diagnostics and market regime context for one supported symbol",
+    )
     args = parser.parse_args(argv)
 
     _load_dotenv()
@@ -106,6 +111,23 @@ def main(argv=None):
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
     paper_db = os.getenv("PAPER_DB_PATH", "data/paper_trades.sqlite3")
 
+    if args.research:
+        candles = fetch_candles(args.research)
+        snapshot = analyze_market(candles)
+        diagnostics = diagnose_candles(candles)
+        print(f"Research snapshot: {args.research.upper()}")
+        print(f"Completed candles: {diagnostics.candle_count}")
+        print(f"Median candle interval: {diagnostics.median_interval_seconds} seconds")
+        print(f"Irregular intervals: {diagnostics.irregular_intervals}")
+        print(f"Largest data gap: {diagnostics.largest_gap_seconds} seconds")
+        print(f"Zero-range candles: {diagnostics.zero_range_candles}")
+        print(f"Market regime: {snapshot.regime}")
+        print(f"Momentum context: {snapshot.momentum}")
+        print(f"RSI(14): {snapshot.rsi:.2f}")
+        print(f"ATR: {snapshot.atr} ({snapshot.atr_percent:.4f}%)")
+        print(f"Trend strength: {snapshot.trend_strength_atr:.2f} ATR")
+        print("Context only; not a buy/sell signal or win probability.")
+        return
     if args.status:
         _print_status(paper_db, bool(token and chat_id))
         return
