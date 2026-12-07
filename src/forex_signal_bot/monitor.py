@@ -28,7 +28,7 @@ def _deliver_pending(*, db_path: str, symbol: str,
                      telegram_token: str, telegram_chat_id: str) -> None:
     for item in list_pending_notifications(db_path, symbol):
         if telegram_token and telegram_chat_id:
-            send_message(telegram_token, telegram_chat_id, item["notification_text"])
+            send_message(telegram_token, telegram_chat_id, item["notification_text"], parse_mode="HTML")
         else:
             print(item["notification_text"], flush=True)
         mark_notification_sent(db_path, item["id"])
