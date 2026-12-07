@@ -60,9 +60,6 @@ def test_monitor_passes_selected_timeframe_to_provider_and_strategy(tmp_path, mo
     )
     calls = {}
     monkeypatch.setattr(monitor, "fetch_candles",
-                        lambda symbol, **kwargs: calls.setdefault("provider", kwargs) or [candle])
-    # Use a simple provider stub returning one candle.
-    monkeypatch.setattr(monitor, "fetch_candles",
                         lambda symbol, **kwargs: (calls.update(provider=kwargs) or [candle]))
     monkeypatch.setattr(monitor, "generate_signal",
                         lambda *args, **kwargs: calls.update(strategy=kwargs) or None)
@@ -84,3 +81,28 @@ def test_monitor_rejects_unsupported_timeframe(tmp_path):
             poll_seconds=60, symbols=("EURUSD",),
             paper_db_path=str(tmp_path / "paper.sqlite"), once=True, timeframe="1h",
         )
+
+
+
+def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monkeypatch):
+    candles = [
+        Candle(
+            opened_at=datetime(2025, 1, 1, hour, tzinfo=timezone.utc),
+            open=D("1.1"), high=D("1.11"), low=D("1.09"), close=D("1.1"),
+        )
+        for hour in (0, 1, 2)
+    ]
+    processed = []
+    monkeypatch.setattr(monitor, "fetch_candles", lambda symbol, **kwargs: candles)
+    monkeypatch.setattr(monitor, "generate_signal", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        monitor, "process_candle_with_notifications",
+        lambda path, symbol, candle: processed.append(candle.opened_at),
+    )
+
+    monitor.run_monitor(
+        poll_seconds=60, symbols=("EURUSD",),
+        paper_db_path=str(tmp_path / "paper.sqlite"), once=True,
+    )
+
+    assert processed == [candle.opened_at for candle in candles]
