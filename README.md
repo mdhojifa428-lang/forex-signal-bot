@@ -12,6 +12,7 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 - SQLite paper journal: deduplicates signals and tracks three partial targets or stop-loss outcomes. Ambiguous same-candle stop/target touches are treated conservatively as stop-first.
 - Broker-agnostic position-size calculator derives units from account equity, a user-supplied risk percentage, stop distance, contract value, unit step, and optional maximum units; it does not guess broker specifications.
 - Research backtester enters on the next candle, scales out one-third at TP1/TP2/TP3, resolves same-bar stop/target ambiguity as stop-first, and models configurable full spread and per-side slippage in price units.
+- Market research diagnostics: trend/range regime, RSI/ATR context, candle cadence checks, chronological walk-forward folds, and conservative triple-barrier labels.
 - GitHub Actions test matrix for Python 3.11–3.14.
 
 ## Position sizing calculator
@@ -57,6 +58,12 @@ View the local paper journal and pending notification count without contacting a
 
 ```bash
 python -m forex_signal_bot --status
+```
+
+View market data quality and regime context for a supported symbol (this contacts Yahoo's unofficial chart endpoint):
+
+```bash
+python -m forex_signal_bot --research EURUSD
 ```
 
 View today’s UTC paper-trade summary, including TP1/TP2 progress, realized R, and pending alerts, without contacting a market-data provider:
