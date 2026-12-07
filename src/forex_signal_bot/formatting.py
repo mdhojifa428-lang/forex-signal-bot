@@ -1,16 +1,51 @@
-"""Telegram-friendly plain-text formatting."""
+"""Readable Telegram HTML cards for paper/research signals."""
+from datetime import timedelta, timezone
+from html import escape
+
 from .strategy import Signal
+
+BDT = timezone(timedelta(hours=6), name="BDT")
+
+
+def _stamp(value, zone) -> str:
+    return value.astimezone(zone).strftime("%d %b %Y, %I:%M %p")
 
 
 def format_signal(signal: Signal) -> str:
+    """Format a compact, scan-friendly Telegram signal card.
+
+    All dynamic text is HTML-escaped because Telegram receives parse_mode=HTML.
+    """
     tp1, tp2, tp3 = signal.take_profits
+    symbol = escape(signal.symbol, quote=False)
+    direction = escape(signal.direction, quote=False)
+    reasons = "\n".join(f"• {escape(reason, quote=False)}" for reason in signal.reasons)
+    candle_utc = _stamp(signal.candle_time, timezone.utc)
+    generated_bdt = _stamp(signal.generated_at, BDT)
+
     return (
-        f"FOREX RESEARCH SIGNAL — {signal.symbol}\n"
-        f"Direction: {signal.direction}\n"
-        f"Entry (reference): {signal.entry}\n"
-        f"Stop Loss: {signal.stop_loss}\n"
-        f"TP1 (1R): {tp1}\nTP2 (2R): {tp2}\nTP3 (3R): {tp3}\n"
-        f"Rule-alignment score: {signal.score}/95 (not a win probability)\n"
-        f"Reasons: {', '.join(signal.reasons)}\n"
-        "Paper/research only. Verify broker price, spread and execution before any decision."
+        f"📊 <b>FOREX SIGNAL  |  {symbol}</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"<b>🟢 {direction} SETUP</b>\n"
+        f"<b>ENTRY</b>      <code>{signal.entry}</code>\n"
+        f"<b>STOP LOSS</b>  <code>{signal.stop_loss}</code>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"<b>TAKE PROFIT TARGETS</b>\n"
+        f"TP1  <code>{tp1}</code>  <i>(1R)</i>\n"
+        f"TP2  <code>{tp2}</code>  <i>(2R)</i>\n"
+        f"TP3  <code>{tp3}</code>  <i>(3R)</i>\n"
+        f"Risk distance: <code>{signal.risk_distance}</code>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"Setup alignment: <b>{signal.score}/95</b> "
+        "<i>(not win probability)</i>\n"
+        f"<b>Why this signal?</b>\n{reasons}\n"
+        f"\nCandle time: <code>{candle_utc} UTC</code>\n"
+        f"Alert time: <code>{generated_bdt} BDT</code>\n"
+        "\n<b>HOW TO USE</b>\n"
+        "1. Check the live price and spread at your broker.\n"
+        "2. Compare the live price with the reference entry.\n"
+        "3. If price has moved far from entry, do not chase it.\n"
+        "4. Review the stop and targets before any decision.\n"
+        "\n<i>Paper/research signal only — no live order is placed. "
+        "The score is not a win rate or guarantee.</i>"
     )
