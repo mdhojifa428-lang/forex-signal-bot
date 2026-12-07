@@ -72,7 +72,8 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                     )
 
                 signal = generate_signal(
-                    symbol, candles, now=datetime.now(timezone.utc), timeframe=timeframe
+                    symbol, candles, now=datetime.now(timezone.utc), timeframe=timeframe,
+                    max_candle_age_seconds=1800 if timeframe == "15m" else 900,
                 )
                 if signal is not None:
                     message = format_signal(signal)
