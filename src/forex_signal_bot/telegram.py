@@ -11,15 +11,23 @@ class TelegramError(RuntimeError):
     pass
 
 
-def send_message(token: str, chat_id: str, text: str, *, timeout: int = 15) -> None:
+def send_message(
+    token: str, chat_id: str, text: str, *, timeout: int = 15,
+    parse_mode: str | None = None,
+) -> None:
     if not token or not chat_id:
         raise ValueError("Telegram token and chat ID are required")
     if len(text) > 4096:
         raise ValueError("Telegram message exceeds 4096 characters")
     if timeout <= 0:
         raise ValueError("timeout must be positive")
+    if parse_mode not in (None, "HTML"):
+        raise ValueError("parse_mode must be None or HTML")
+    fields = {"chat_id": chat_id, "text": text}
+    if parse_mode:
+        fields["parse_mode"] = parse_mode
     url = f"https://api.telegram.org/bot{token}/sendMessage"
-    body = urlencode({"chat_id": chat_id, "text": text}).encode()
+    body = urlencode(fields).encode()
     request = Request(url, data=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
     try:
         with urlopen(request, timeout=timeout) as response:

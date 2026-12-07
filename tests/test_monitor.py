@@ -28,7 +28,8 @@ def test_failed_telegram_alert_is_retried_on_next_scan(tmp_path, monkeypatch):
 
     attempts = []
 
-    def flaky_send(token, chat_id, message):
+    def flaky_send(token, chat_id, message, **kwargs):
+        assert kwargs.get("parse_mode") == "HTML"
         attempts.append(message)
         if len(attempts) == 1:
             raise RuntimeError("temporary Telegram failure")
