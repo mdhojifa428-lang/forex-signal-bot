@@ -9,6 +9,7 @@ from typing import Sequence
 from .quality import Candle, QualityConfig, check_candles
 
 D = Decimal
+SUPPORTED_TIMEFRAMES = ("5m", "15m")
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class Signal:
     reasons: tuple[str, ...]
     generated_at: datetime
     candle_time: datetime
+    timeframe: str = "5m"
 
 
 def _ema(values: Sequence[Decimal], period: int) -> Decimal:
@@ -56,10 +58,13 @@ def generate_signal(
     quality_config: QualityConfig = QualityConfig(min_candles=60),
     breakout_period: int = 20,
     max_candle_age_seconds: int = 900,
+    timeframe: str = "5m",
 ) -> Signal | None:
     """Return a signal only on a confirmed close beyond prior range + EMA trend."""
     if breakout_period < 5:
         raise ValueError("breakout_period must be at least 5")
+    if timeframe not in SUPPORTED_TIMEFRAMES:
+        raise ValueError(f"timeframe must be one of: {', '.join(SUPPORTED_TIMEFRAMES)}")
     quality = check_candles(candles, config=quality_config)
     if not quality.accepted or len(candles) < max(60, breakout_period + 2):
         return None
@@ -105,5 +110,5 @@ def generate_signal(
         score=score,
         reasons=("20/50 EMA trend alignment", f"{breakout_period}-candle close breakout",
                  "ATR-based risk levels"),
-        generated_at=now, candle_time=last.opened_at,
+        generated_at=now, candle_time=last.opened_at, timeframe=timeframe,
     )
