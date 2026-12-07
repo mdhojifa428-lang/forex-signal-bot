@@ -114,3 +114,20 @@ def test_research_command_prints_market_context_without_starting_monitor(monkeyp
     assert "Market regime: RANGE" in output
     assert "Momentum context: NEUTRAL" in output
     assert "not a buy/sell signal" in output
+
+
+def test_timeframe_env_defaults_to_five_minutes(monkeypatch):
+    monkeypatch.delenv("SIGNAL_TIMEFRAME", raising=False)
+    assert cli._timeframe_from_env() == "5m"
+
+
+def test_timeframe_env_accepts_fifteen_minutes(monkeypatch):
+    monkeypatch.setenv("SIGNAL_TIMEFRAME", "15M")
+    assert cli._timeframe_from_env() == "15m"
+
+
+def test_timeframe_env_rejects_unsupported_value(monkeypatch):
+    import pytest
+    monkeypatch.setenv("SIGNAL_TIMEFRAME", "1h")
+    with pytest.raises(ValueError, match="SIGNAL_TIMEFRAME"):
+        cli._timeframe_from_env()
