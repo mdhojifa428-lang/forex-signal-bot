@@ -5,7 +5,7 @@ from forex_signal_bot.formatting import format_signal
 from forex_signal_bot.strategy import Signal
 
 
-def make_signal():
+def make_signal(timeframe="5m"):
     now = datetime(2026, 12, 7, 7, 30, tzinfo=timezone.utc)
     return Signal(
         symbol="EURUSD",
@@ -18,16 +18,20 @@ def make_signal():
         reasons=("20/50 EMA trend alignment", "20-candle close breakout"),
         generated_at=now,
         candle_time=now,
+        timeframe=timeframe,
     )
 
 
-def test_signal_card_has_clear_order_and_usage_instructions():
-    message = format_signal(make_signal())
+def test_signal_card_has_clear_order_timeframe_status_and_usage_instructions():
+    message = format_signal(make_signal("15m"))
     assert "<b>FOREX SIGNAL  |  EURUSD</b>" in message
+    assert "<b>TIMEFRAME</b>  <code>15M</code>" in message
+    assert "STATUS: NEW SIGNAL" in message
     assert "<b>ENTRY</b>" in message
     assert "<b>STOP LOSS</b>" in message
     assert "TP1" in message and "TP2" in message and "TP3" in message
     assert "do not chase it" in message
+    assert "TP/SL outcome alerts" in message
     assert "not a win rate" in message
 
 
