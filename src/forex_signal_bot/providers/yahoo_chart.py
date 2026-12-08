@@ -30,8 +30,10 @@ def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
         raise ValueError(f"unsupported symbol: {key}")
     if interval not in {"1m", "2m", "5m", "15m", "30m", "60m", "1d"}:
         raise ValueError("unsupported interval")
-    if period not in {"1d", "5d", "1mo", "3mo"}:
+    if period not in {"1d", "5d", "1mo", "3mo", "1y", "2y"}:
         raise ValueError("unsupported period")
+    if period in {"1y", "2y"} and interval != "1d":
+        raise ValueError("1y/2y history is supported only for daily candles")
     if timeout <= 0:
         raise ValueError("timeout must be positive")
 
