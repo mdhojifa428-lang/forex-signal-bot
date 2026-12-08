@@ -52,6 +52,16 @@ def initialize_lab(path: str | Path) -> None:
             )
         """)
         db.execute("""
+            CREATE TABLE IF NOT EXISTS practice_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                candidate_id INTEGER NOT NULL UNIQUE,
+                symbol TEXT NOT NULL,
+                notification_text TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING',
+                FOREIGN KEY(candidate_id) REFERENCES practice_candidates(id)
+            )
+        """)
+        db.execute("""
             CREATE TABLE IF NOT EXISTS practice_trades (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 signal_key TEXT NOT NULL UNIQUE,
@@ -261,7 +271,7 @@ def process_practice_lab(path: str | Path, symbol: str, timeframe: str,
                     (current.isoformat(), candidate["id"])
                 )
                 rows = db.execute(
-                    "SELECT status,realized_r FROM practice_trades WHERE candidate_id=?",
+                    "SELECT status,realized_r FROM practice_trades WHERE candidate_id=? ORDER BY id",
                     (candidate["id"],)
                 ).fetchall()
                 closed = [row for row in rows if row["status"] != "OPEN"]
@@ -304,7 +314,13 @@ def process_practice_lab(path: str | Path, symbol: str, timeframe: str,
                     report += "AI-02 assessment: positive paper result; independent validation still required."
                 else:
                     report += "AI-02 assessment: non-positive paper result; do not promote."
-                reports.append(report + "\nPaper-only result; not a profit forecast or live P/L.")
+                report_text = report + "\nPaper-only result; not a profit forecast or live P/L."
+                db.execute(
+                    "INSERT OR IGNORE INTO practice_reports "
+                    "(candidate_id,symbol,notification_text,status) VALUES (?,?,?,'PENDING')",
+                    (candidate["id"], candidate["symbol"], report_text)
+                )
+                reports.append(report_text)
     return reports
 
 
@@ -341,3 +357,25 @@ def practice_report(path: str | Path) -> dict:
                 ),
             })
         return {"candidates": output}
+
+
+
+def list_pending_practice_reports(path: str | Path, symbol: str) -> list[dict]:
+    initialize_lab(path)
+    with _db(path) as db:
+        rows = db.execute(
+            "SELECT id,notification_text FROM practice_reports "
+            "WHERE symbol=? AND status='PENDING' ORDER BY id",
+            (symbol.upper(),)
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def mark_practice_report_sent(path: str | Path, report_id: int) -> bool:
+    initialize_lab(path)
+    with _db(path) as db:
+        cursor = db.execute(
+            "UPDATE practice_reports SET status='SENT' WHERE id=? AND status='PENDING'",
+            (report_id,)
+        )
+        return cursor.rowcount == 1
