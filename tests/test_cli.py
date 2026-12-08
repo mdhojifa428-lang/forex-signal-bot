@@ -35,6 +35,7 @@ def test_report_command_creates_new_database_directory_without_market_scan(tmp_p
     cli.main(["--report"])
 
     output = capsys.readouterr().out
+    assert "Paper report (Bangladesh time):" in output
     assert "Signals: 0" in output
     assert "Research/paper results only" in output
     assert db_path.exists()
@@ -153,3 +154,19 @@ def test_performance_command_prints_empty_report_without_market_scan(tmp_path, m
     assert "OVERALL: closed=0" in output
     assert "Still open: 0" in output
     assert "not live account profit or loss" in output
+
+
+def test_practice_report_command_shows_empty_lab_without_market_scan(tmp_path, monkeypatch, capsys):
+    db_path = tmp_path / "practice.sqlite"
+    monkeypatch.setattr(cli, "_load_dotenv", lambda: None)
+    monkeypatch.setenv("PAPER_DB_PATH", str(db_path))
+    monkeypatch.setattr(
+        cli, "run_monitor",
+        lambda **kwargs: (_ for _ in ()).throw(AssertionError("market scan should not run")),
+    )
+
+    cli.main(["--practice-report"])
+
+    output = capsys.readouterr().out
+    assert "AI-02 / AI-01" in output
+    assert "No Practice Strategy candidates yet." in output

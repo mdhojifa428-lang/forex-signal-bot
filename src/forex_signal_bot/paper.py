@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from pathlib import Path
 
@@ -45,6 +46,7 @@ def initialize(path: str | Path) -> None:
                 realized_r TEXT NOT NULL DEFAULT '0',
                 status TEXT NOT NULL DEFAULT 'OPEN',
                 last_candle TEXT,
+                closed_at TEXT,
                 created_at TEXT NOT NULL,
                 notification_status TEXT NOT NULL DEFAULT 'PENDING',
                 notification_text TEXT NOT NULL DEFAULT ''
@@ -55,6 +57,8 @@ def initialize(path: str | Path) -> None:
         columns = {row["name"] for row in db.execute("PRAGMA table_info(paper_trades)")}
         if "bars_held" not in columns:
             db.execute("ALTER TABLE paper_trades ADD COLUMN bars_held INTEGER NOT NULL DEFAULT 0")
+        if "closed_at" not in columns:
+            db.execute("ALTER TABLE paper_trades ADD COLUMN closed_at TEXT")
         if "notification_status" not in columns:
             db.execute(
                 "ALTER TABLE paper_trades ADD COLUMN notification_status "
@@ -144,7 +148,12 @@ def process_candle(
 
             # If stop and a remaining target are touched in one bar, assume stop first.
             if stop_hit:
-                realized -= D(3 - level) / D(3)
+                # A gap through the stop is filled at the first available bar open.
+                risk_distance = abs(entry - stop)
+                direction_sign = D("1") if buy else D("-1")
+                fill = min(stop, candle.open) if buy else max(stop, candle.open)
+                remaining_fraction = D(3 - level) / D(3)
+                realized += remaining_fraction * direction_sign * (fill - entry) / risk_distance
                 status = "STOPPED"
             else:
                 while level < 3 and target_hit[level]:
@@ -163,9 +172,10 @@ def process_candle(
 
             db.execute("""
                 UPDATE paper_trades
-                SET hit_level=?, bars_held=?, realized_r=?, status=?, last_candle=?
+                SET hit_level=?, bars_held=?, realized_r=?, status=?, last_candle=?,
+                    closed_at=CASE WHEN ? != 'OPEN' THEN ? ELSE closed_at END
                 WHERE id=?
-            """, (level, bars_held, str(realized), status, stamp, row["id"]))
+            """, (level, bars_held, str(realized), status, stamp, status, stamp, row["id"]))
             updated += 1
     return updated
 
@@ -182,15 +192,39 @@ def list_trades(path: str | Path, *, status: str | None = None) -> list[dict]:
         return [dict(row) for row in rows]
 
 
-def daily_report(path: str | Path, *, day: date | None = None) -> dict:
-    """Summarize paper-trade activity for a UTC entry date."""
+def daily_realized_result(
+    path: str | Path, *, day: date | None = None, tz=ZoneInfo("Asia/Dhaka")
+) -> Decimal:
+    """Sum realized R for trades closed during one local calendar day."""
     initialize(path)
-    report_day = day or datetime.now(timezone.utc).date()
+    report_day = day or datetime.now(tz).date()
+    start_local = datetime.combine(report_day, time.min, tzinfo=tz)
+    end_local = start_local + timedelta(days=1)
+    start_utc = start_local.astimezone(timezone.utc).isoformat()
+    end_utc = end_local.astimezone(timezone.utc).isoformat()
+    with _connect(path) as db:
+        rows = db.execute(
+            "SELECT realized_r FROM paper_trades WHERE closed_at >= ? AND closed_at < ?",
+            (start_utc, end_utc),
+        ).fetchall()
+    return sum((D(row["realized_r"]) for row in rows), D("0"))
+
+
+def daily_report(
+    path: str | Path, *, day: date | None = None, tz=ZoneInfo("Asia/Dhaka")
+) -> dict:
+    """Summarize paper trades created within one calendar day in the supplied timezone."""
+    initialize(path)
+    report_day = day or datetime.now(tz).date()
+    start_local = datetime.combine(report_day, time.min, tzinfo=tz)
+    end_local = start_local + timedelta(days=1)
+    start_utc = start_local.astimezone(timezone.utc).isoformat()
+    end_utc = end_local.astimezone(timezone.utc).isoformat()
     with _connect(path) as db:
         rows = db.execute(
             "SELECT status, hit_level, realized_r, notification_status FROM paper_trades "
-            "WHERE substr(created_at, 1, 10)=?",
-            (report_day.isoformat(),),
+            "WHERE created_at >= ? AND created_at < ?",
+            (start_utc, end_utc),
         ).fetchall()
     statuses: dict[str, int] = {}
     realized_r = D("0")
@@ -230,7 +264,11 @@ def process_candle_with_notifications(path: str | Path, symbol: str, candle: Can
                 continue
             old_level, new_level = int(previous["hit_level"]), int(current["hit_level"])
             for level in range(old_level + 1, min(new_level, 2) + 1):
-                r_value = D(current["realized_r"])
+                prior_realized = D(previous["realized_r"])
+                level_gain = sum(
+                    (D(step) / D(3) for step in range(old_level + 1, level + 1)), D("0")
+                )
+                r_value = prior_realized + level_gain
                 text = (
                     f"PROFIT UPDATE — {symbol.upper()} {current['direction']}\n"
                     f"TP{level} reached. Paper realized result: {r_value:+.3f} R\n"

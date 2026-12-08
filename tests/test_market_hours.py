@@ -30,3 +30,9 @@ def test_market_helpers_validate_inputs():
         market_is_open("UNKNOWN", at(2026, 12, 8, 12))
     assert market_group("EURUSD") == "FOREX"
     assert market_group("GOLD_FUTURES") == "GOLD_FUTURES"
+
+def test_gold_futures_closes_friday_at_1700_new_york():
+    # 2026-12-11 is Friday; 17:00 New York is 22:00 UTC (standard time).
+    assert market_is_open("GOLD_FUTURES", at(2026, 12, 11, 21, 59))
+    assert not market_is_open("GOLD_FUTURES", at(2026, 12, 11, 22, 0))
+    assert not market_is_open("GOLD_FUTURES", at(2026, 12, 12, 12, 0))

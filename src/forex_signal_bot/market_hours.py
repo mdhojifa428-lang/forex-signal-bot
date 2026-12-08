@@ -36,6 +36,8 @@ def market_is_open(symbol: str, now: datetime) -> bool:
             return False
         if weekday == 6:
             return clock >= time(18, 0)
+        if weekday == 4:
+            return clock < time(17, 0)
         return not (time(17, 0) <= clock < time(18, 0))
 
     raise ValueError(f"unsupported market symbol: {key}")

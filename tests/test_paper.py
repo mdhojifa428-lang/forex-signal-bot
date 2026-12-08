@@ -317,3 +317,34 @@ def test_time_exit_queues_outcome_notification(tmp_path):
     assert len(pending) == 1
     assert "TIME EXIT" in pending[0]["notification_text"]
     assert "+0.500 R" in pending[0]["notification_text"]
+
+def test_buy_stop_gap_fills_at_bar_open(tmp_path):
+    path = tmp_path / "paper.sqlite"
+    register_signal(path, signal())
+    gap = Candle(
+        opened_at=datetime(2025, 1, 1, 0, 1, tzinfo=timezone.utc),
+        open=D("1.08"), high=D("1.09"), low=D("1.07"), close=D("1.075"),
+    )
+    process_candle(path, "EURUSD", gap)
+    trade = list_trades(path)[0]
+    assert trade["status"] == "STOPPED"
+    assert D(trade["realized_r"]) == D("-2")
+
+
+def test_sell_stop_gap_fills_at_bar_open(tmp_path):
+    from dataclasses import replace
+
+    path = tmp_path / "paper.sqlite"
+    sell = replace(
+        signal(), direction="SELL", stop_loss=D("1.11"),
+        take_profits=(D("1.09"), D("1.08"), D("1.07")),
+    )
+    register_signal(path, sell)
+    gap = Candle(
+        opened_at=datetime(2025, 1, 1, 0, 1, tzinfo=timezone.utc),
+        open=D("1.13"), high=D("1.14"), low=D("1.12"), close=D("1.135"),
+    )
+    process_candle(path, "EURUSD", gap)
+    trade = list_trades(path)[0]
+    assert trade["status"] == "STOPPED"
+    assert D(trade["realized_r"]) == D("-3")

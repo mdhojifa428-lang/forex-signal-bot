@@ -9,6 +9,7 @@ from .monitor import run_monitor
 from .providers.yahoo_chart import fetch_candles
 from .research import analyze_market, diagnose_candles
 from .paper import daily_report, list_trades, performance_report
+from .practice_lab import practice_report
 from .strategy import SUPPORTED_TIMEFRAMES
 from .symbols import DEFAULT_SYMBOLS
 
@@ -50,7 +51,7 @@ def _print_status(paper_db: str, telegram_configured: bool) -> None:
 def _print_daily_report(paper_db: str) -> None:
     Path(paper_db).parent.mkdir(parents=True, exist_ok=True)
     report = daily_report(paper_db)
-    print(f"Paper report (UTC): {report['day']}")
+    print(f"Paper report (Bangladesh time): {report['day']}")
     print(f"Signals: {report['total']}")
     print(f"Open: {report['open']}")
     print(f"TP1 reached: {report['tp1_reached']}")
@@ -88,6 +89,30 @@ def _print_performance_report(paper_db: str) -> None:
     print("Open trades are excluded from win rate and profit factor.")
     print("Research/paper journal only; not live account profit or loss.")
 
+def _print_practice_report(paper_db: str) -> None:
+    report = practice_report(paper_db)
+    print("AI-02 / AI-01 — 14-day Practice Strategy report")
+    if not report["candidates"]:
+        print("No Practice Strategy candidates yet.")
+        return
+    for item in report["candidates"]:
+        print(f"{item['label']} | {item['symbol']} {item['timeframe']} | {item['status']}")
+        win_rate = "N/A" if item["win_rate_pct"] is None else f"{item['win_rate_pct']:.1f}%"
+        average = "N/A" if item["average_r"] is None else f"{item['average_r']:+.3f} R"
+        factor = item["profit_factor"]
+        factor_text = "N/A" if factor is None else (
+            "infinite" if factor.is_infinite() else f"{factor:.2f}"
+        )
+        print(f"  Trades: {item['trades']} | Closed: {item['closed']} | "
+              f"Open: {item['open']} | Wins: {item['wins']} | Losses: {item['losses']}")
+        print(f"  Win rate: {win_rate} | Net: {item['net_r']:+.3f} R | "
+              f"Average: {average} | Profit factor: {factor_text}")
+        print(f"  Started: {item['created_at']} | Expires: {item['expires_at']}")
+    print(f"Pending Practice Strategy alerts: {report['pending_alerts']}")
+    print(f"Pending completion reports: {report['pending_reports']}")
+    print("Experimental paper results only; no live orders or profitability guarantee.")
+
+
 def _watchlist_from_env() -> tuple[str, ...]:
     raw = os.getenv("WATCHLIST_SYMBOLS", "").strip()
     if not raw:
@@ -115,9 +140,11 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="scan the watchlist once and exit")
     mode.add_argument("--report", action="store_true",
-                      help="show today's UTC paper-trade report without market requests")
+                      help="show today's Bangladesh-time paper-trade report without market requests")
     mode.add_argument("--performance", action="store_true",
                       help="show completed paper-trade performance overall and by symbol")
+    mode.add_argument("--practice-report", action="store_true",
+                      help="show AI-02 candidate strategies and 14-day AI-01 paper results")
     mode.add_argument("--status", action="store_true",
                       help="show local paper-trading and notification status without market requests")
     mode.add_argument("--research", metavar="SYMBOL",
@@ -157,6 +184,9 @@ def main(argv=None):
         return
     if args.performance:
         _print_performance_report(paper_db)
+        return
+    if args.practice_report:
+        _print_practice_report(paper_db)
         return
 
     try:

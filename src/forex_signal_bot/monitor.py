@@ -11,11 +11,17 @@ from pathlib import Path
 from .formatting import format_signal
 from .market_hours import market_group, market_is_open
 from .paper import (
-    daily_report, list_pending_notifications, list_pending_outcome_notifications,
+    daily_realized_result, daily_report, list_pending_notifications, list_pending_outcome_notifications,
     list_trades, mark_notification_sent, mark_outcome_notification_sent,
     process_candle_with_notifications, register_signal,
 )
 from .providers.yahoo_chart import fetch_candles
+from .quality import QualityConfig, check_candles
+from .practice_lab import (
+    list_pending_practice_alerts, list_pending_practice_reports,
+    mark_practice_alert_sent, mark_practice_report_sent, process_practice_lab,
+    needs_historical_research,
+)
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
@@ -89,8 +95,7 @@ def _send_session_status(*, is_open: bool, group: str, latest_candle=None,
 def _risk_guard_reason(db_path: str, *, max_daily_loss_r: Decimal,
                        max_concurrent_signals: int) -> str | None:
     """Block new paper alerts after realized daily loss or open-signal cap."""
-    report = daily_report(db_path)
-    realized = Decimal(str(report["realized_r"]))
+    realized = daily_realized_result(db_path, day=datetime.now(BDT).date())
     if realized <= -max_daily_loss_r:
         return f"daily realized result {realized:+.3f}R reached loss limit -{max_daily_loss_r}R"
     open_count = len(list_trades(db_path, status="OPEN"))
@@ -128,7 +133,7 @@ def _maybe_send_daily_report(*, db_path: str, telegram_token: str,
         ).fetchone():
             return False
 
-    report = daily_report(db_path, day=local_now.date())
+    report = daily_report(db_path, day=local_now.date(), tz=BDT)
     message = (
         f"DAILY PAPER REPORT — {report['day']} (Bangladesh time)\n"
         f"Signals: {report['total']} | Open: {report['open']}\n"
@@ -195,6 +200,19 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                     log.warning("%s: provider returned no candles", symbol)
                     continue
 
+                quality = check_candles(candles, config=QualityConfig(min_candles=1))
+                if not quality.accepted:
+                    log.warning("%s: invalid market candles; paper outcomes and signals suppressed (%s)",
+                                symbol, "; ".join(quality.reasons))
+                    continue
+
+                max_age = 1800 if timeframe == "15m" else 900
+                age = (datetime.now(timezone.utc) - candles[-1].opened_at.astimezone(timezone.utc)).total_seconds()
+                if age < 0 or age > max_age:
+                    log.warning("%s: stale market data (%d seconds old); paper outcomes and signals suppressed",
+                                symbol, int(age))
+                    continue
+
                 changed = _status_changed(paper_db_path, group, True)
                 if changed:
                     _send_session_status(
@@ -212,12 +230,41 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
 
-                max_age = 1800 if timeframe == "15m" else 900
-                age = (datetime.now(timezone.utc) - candles[-1].opened_at.astimezone(timezone.utc)).total_seconds()
-                if age < 0 or age > max_age:
-                    log.warning("%s: stale market data (%d seconds old); signal suppressed",
-                                symbol, int(age))
-                    continue
+                # AI-02 proposes bounded research variants; AI-01 paper-tests
+                # them in a separate journal for 14 calendar days.
+                try:
+                    historical_candles = None
+                    if needs_historical_research(paper_db_path, symbol, timeframe):
+                        try:
+                            historical_candles = fetch_candles(
+                                symbol, interval="1d", period="2y"
+                            )
+                            log.info("%s: AI-02 loaded %d daily candles for two-year research",
+                                     symbol, len(historical_candles))
+                        except Exception as history_exc:
+                            log.warning("%s: AI-02 two-year history unavailable (%s); "
+                                        "no new Practice Strategy candidates will be proposed",
+                                        symbol, type(history_exc).__name__)
+                    process_practice_lab(
+                        paper_db_path, symbol, timeframe, candles,
+                        historical_candles=historical_candles,
+                    )
+                    for alert in list_pending_practice_alerts(paper_db_path, symbol):
+                        if telegram_token and telegram_chat_id:
+                            send_message(telegram_token, telegram_chat_id, alert["notification_text"])
+                        else:
+                            print(alert["notification_text"], flush=True)
+                        mark_practice_alert_sent(paper_db_path, alert["id"])
+                    for item in list_pending_practice_reports(paper_db_path, symbol):
+                        if telegram_token and telegram_chat_id:
+                            send_message(telegram_token, telegram_chat_id, item["notification_text"])
+                        else:
+                            print(item["notification_text"], flush=True)
+                        # Mark sent only after Telegram accepted the request (or stdout print).
+                        mark_practice_report_sent(paper_db_path, item["id"])
+                except Exception as exc:
+                    # Experimental research must never disable the primary signal engine.
+                    log.warning("%s: Practice Strategy lab failed (%s)", symbol, type(exc).__name__)
 
                 signal = generate_signal(
                     symbol, candles, now=datetime.now(timezone.utc), timeframe=timeframe,
