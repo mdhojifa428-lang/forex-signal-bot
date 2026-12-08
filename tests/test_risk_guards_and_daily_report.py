@@ -1,14 +1,14 @@
 from datetime import date, datetime, timezone
 import sqlite3
 
-from forex_signal_bot.paper import daily_report, initialize
+from forex_signal_bot.paper import daily_realized_result, daily_report, initialize
 from decimal import Decimal as D
 
 from forex_signal_bot import monitor
 
 
 def test_daily_loss_guard_blocks_at_configured_limit(monkeypatch):
-    monkeypatch.setattr(monitor, "daily_report", lambda path, day=None: {"realized_r": D("-3.0")})
+    monkeypatch.setattr(monitor, "daily_realized_result", lambda path, day=None: D("-3.0"))
     monkeypatch.setattr(monitor, "list_trades", lambda path, status=None: [])
     reason = monitor._risk_guard_reason(
         "unused.sqlite", max_daily_loss_r=D("3.0"), max_concurrent_signals=3,
@@ -17,7 +17,7 @@ def test_daily_loss_guard_blocks_at_configured_limit(monkeypatch):
 
 
 def test_concurrent_signal_guard_blocks_at_limit(monkeypatch):
-    monkeypatch.setattr(monitor, "daily_report", lambda path, day=None: {"realized_r": D("0")})
+    monkeypatch.setattr(monitor, "daily_realized_result", lambda path, day=None: D("0"))
     monkeypatch.setattr(monitor, "list_trades",
                         lambda path, status=None: [{"id": 1}, {"id": 2}, {"id": 3}])
     reason = monitor._risk_guard_reason(
@@ -27,7 +27,7 @@ def test_concurrent_signal_guard_blocks_at_limit(monkeypatch):
 
 
 def test_risk_guard_allows_signal_when_below_limits(monkeypatch):
-    monkeypatch.setattr(monitor, "daily_report", lambda path, day=None: {"realized_r": D("-1.0")})
+    monkeypatch.setattr(monitor, "daily_realized_result", lambda path, day=None: D("-1.0"))
     monkeypatch.setattr(monitor, "list_trades", lambda path, status=None: [{"id": 1}])
     assert monitor._risk_guard_reason(
         "unused.sqlite", max_daily_loss_r=D("3.0"), max_concurrent_signals=3,
@@ -94,3 +94,27 @@ def test_daily_report_uses_bangladesh_calendar_day_boundaries(tmp_path):
 
     report = daily_report(db_path, day=date(2026, 12, 8))
     assert report["total"] == 2
+
+
+
+def test_daily_realized_result_uses_bdt_close_time_boundaries(tmp_path):
+    db_path = tmp_path / "paper.sqlite"
+    initialize(db_path)
+    with sqlite3.connect(db_path) as db:
+        rows = [
+            ("before", "2026-12-07T17:59:59+00:00", "-9.0"),
+            ("start", "2026-12-07T18:00:00+00:00", "-1.25"),
+            ("inside", "2026-12-08T17:59:59+00:00", "-0.75"),
+            ("after", "2026-12-08T18:00:00+00:00", "-8.0"),
+        ]
+        for key, stamp, result in rows:
+            db.execute(
+                """INSERT INTO paper_trades
+                (signal_key,symbol,direction,entry,stop_loss,tp1,tp2,tp3,
+                 created_at,closed_at,realized_r,status,last_candle)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (key, "EURUSD", "BUY", "1.1", "1.0", "1.2", "1.3", "1.4",
+                 stamp, stamp, result, "STOPPED", stamp),
+            )
+
+    assert daily_realized_result(db_path, day=date(2026, 12, 8)) == D("-2.0")
