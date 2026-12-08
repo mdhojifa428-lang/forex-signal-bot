@@ -35,6 +35,7 @@ def test_report_command_creates_new_database_directory_without_market_scan(tmp_p
     cli.main(["--report"])
 
     output = capsys.readouterr().out
+    assert "Paper report (Bangladesh time):" in output
     assert "Signals: 0" in output
     assert "Research/paper results only" in output
     assert db_path.exists()
