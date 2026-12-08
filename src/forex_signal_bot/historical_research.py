@@ -54,11 +54,11 @@ def _atr(candles: Sequence[Candle], period: int = 14) -> list[Decimal | None]:
     return output
 
 
-def _evaluate(candles: Sequence[Candle], period: int) -> HistoricalCandidate:
+def _evaluate(candles: Sequence[Candle], period: int, *, score_start: int = 0) -> HistoricalCandidate:
     closes = [bar.close for bar in candles]
     fast, slow, atr = _ema(closes, 20), _ema(closes, 50), _atr(candles)
     results: list[Decimal] = []
-    index = max(50, period) + 1
+    index = max(50, period, score_start) + 1
     while index < len(candles) - 1:
         bar = candles[index]
         if fast[index] is None or slow[index] is None or atr[index] is None or atr[index] <= 0:
@@ -139,9 +139,11 @@ def research_two_years(candles: Sequence[Candle]) -> list[HistoricalCandidate]:
     if len(holdout) < 60:
         raise ValueError("not enough chronological holdout data for AI-02 research")
     # Include training history only as indicator warm-up; score only holdout trades.
-    warmup = candles[max(0, holdout_start - 100):]
+    warmup_start = max(0, holdout_start - 100)
+    warmup = candles[warmup_start:]
+    score_start = holdout_start - warmup_start
     return sorted(
-        (_evaluate(warmup, period) for period in BREAKOUT_PERIODS),
+        (_evaluate(warmup, period, score_start=score_start) for period in BREAKOUT_PERIODS),
         key=lambda item: (item.net_r, item.profit_factor or D("0"), item.trades),
         reverse=True,
     )
