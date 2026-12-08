@@ -273,3 +273,48 @@ def mark_outcome_notification_sent(path: str | Path, notification_id: int) -> bo
             (notification_id,),
         )
         return cursor.rowcount == 1
+
+
+def performance_report(path: str | Path) -> dict:
+    """Summarize completed paper trades overall and by symbol."""
+    initialize(path)
+    with _connect(path) as db:
+        rows = db.execute(
+            "SELECT symbol, realized_r, created_at, id FROM paper_trades "
+            "WHERE status IN ('STOPPED', 'TP3_COMPLETE') ORDER BY created_at, id"
+        ).fetchall()
+
+    def summarize(items: list[dict]) -> dict:
+        values = [D(item["realized_r"]) for item in items]
+        wins = [value for value in values if value > 0]
+        losses = [value for value in values if value < 0]
+        gross_profit = sum(wins, D("0"))
+        gross_loss = -sum(losses, D("0"))
+        cumulative = peak = max_drawdown = D("0")
+        for value in values:
+            cumulative += value
+            peak = max(peak, cumulative)
+            max_drawdown = max(max_drawdown, peak - cumulative)
+        count = len(values)
+        return {
+            "closed": count, "wins": len(wins), "losses": len(losses),
+            "breakeven": count - len(wins) - len(losses),
+            "win_rate_pct": D(len(wins)) * D("100") / D(count) if count else None,
+            "net_r": sum(values, D("0")),
+            "average_r": sum(values, D("0")) / D(count) if count else None,
+            "profit_factor": (
+                gross_profit / gross_loss if gross_loss
+                else (D("Infinity") if gross_profit else None)
+            ),
+            "max_drawdown_r": max_drawdown,
+        }
+
+    all_items = [dict(row) for row in rows]
+    by_symbol: dict[str, list[dict]] = {}
+    for item in all_items:
+        by_symbol.setdefault(item["symbol"], []).append(item)
+    return {
+        "overall": summarize(all_items),
+        "by_symbol": {symbol: summarize(items) for symbol, items in sorted(by_symbol.items())},
+        "open": len(list_trades(path, status="OPEN")),
+    }
