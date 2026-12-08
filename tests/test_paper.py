@@ -94,6 +94,38 @@ def test_stop_loss_is_conservative_when_same_bar_hits_tp(tmp_path):
     assert D(trade["realized_r"]) == D("-1")
 
 
+def test_buy_stop_gap_fills_at_bar_open(tmp_path):
+    path = tmp_path / "paper.sqlite"
+    register_signal(path, signal())
+    gap = Candle(
+        opened_at=datetime(2025, 1, 1, 0, 1, tzinfo=timezone.utc),
+        open=D("1.08"), high=D("1.09"), low=D("1.07"), close=D("1.075"),
+    )
+    process_candle(path, "EURUSD", gap)
+    trade = list_trades(path)[0]
+    assert trade["status"] == "STOPPED"
+    assert D(trade["realized_r"]) == D("-2")
+
+
+def test_sell_stop_gap_fills_at_bar_open(tmp_path):
+    from dataclasses import replace
+
+    path = tmp_path / "paper.sqlite"
+    sell = replace(
+        signal(), direction="SELL", stop_loss=D("1.11"),
+        take_profits=(D("1.09"), D("1.08"), D("1.07")),
+    )
+    register_signal(path, sell)
+    gap = Candle(
+        opened_at=datetime(2025, 1, 1, 0, 1, tzinfo=timezone.utc),
+        open=D("1.13"), high=D("1.14"), low=D("1.12"), close=D("1.135"),
+    )
+    process_candle(path, "EURUSD", gap)
+    trade = list_trades(path)[0]
+    assert trade["status"] == "STOPPED"
+    assert D(trade["realized_r"]) == D("-3")
+
+
 def test_partial_target_then_stop_records_partial_r(tmp_path):
     path = tmp_path / "paper.sqlite"
     register_signal(path, signal())
