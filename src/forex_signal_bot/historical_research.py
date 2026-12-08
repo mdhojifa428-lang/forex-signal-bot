@@ -14,6 +14,7 @@ from .quality import Candle, check_candles
 D = Decimal
 LOOKBACK_DAYS = 730
 MIN_HISTORY_BARS = 300
+MIN_HISTORY_SPAN_DAYS = 700
 BREAKOUT_PERIODS = (10, 20, 30, 40, 50)
 
 
@@ -131,6 +132,9 @@ def research_two_years(candles: Sequence[Candle]) -> list[HistoricalCandidate]:
     """Evaluate fixed breakout variants on the final chronological 30% holdout."""
     if len(candles) < MIN_HISTORY_BARS:
         raise ValueError(f"AI-02 needs at least {MIN_HISTORY_BARS} daily candles; got {len(candles)}")
+    span_days = (candles[-1].opened_at - candles[0].opened_at).days
+    if span_days < MIN_HISTORY_SPAN_DAYS:
+        raise ValueError(f"AI-02 needs at least {MIN_HISTORY_SPAN_DAYS} days of history; got {span_days}")
     quality = check_candles(candles)
     if not quality.accepted:
         raise ValueError("historical daily candles failed quality checks: " + "; ".join(quality.reasons))
