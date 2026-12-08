@@ -114,7 +114,7 @@ The launcher creates `.venv` if needed, installs the local project, checks that 
 
 ## AI-01 / AI-02 Practice Strategy lab
 
-The monitor runs a separate, experimental research loop. AI-02 is a deterministic candidate proposer that compares bounded breakout-window variants using market-regime context; AI-01 evaluates each candidate in an isolated forward-only paper journal. New candidates are visibly labelled **Practice Strategy**, run for 14 calendar days, and produce a Telegram completion report. Trials with fewer than 30 closed trades are marked insufficient sample. Candidates are never automatically promoted and no broker orders are placed.
+The monitor runs a separate, experimental research loop. AI-02 is a deterministic candidate proposer that compares bounded breakout-window variants using market-regime context; AI-01 evaluates each candidate in an isolated forward-only paper journal. New candidates generate a visibly labelled **PRACTICE STRATEGY** Telegram alert, run for 14 calendar days, and produce a Telegram completion report. Both proposal alerts and completion reports use retryable outboxes. Trials with fewer than 30 closed trades are marked insufficient sample. Candidates are never automatically promoted and no broker orders are placed.
 
 Inspect the current and completed experiments with:
 
