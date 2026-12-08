@@ -87,12 +87,13 @@ def test_monitor_rejects_unsupported_timeframe(tmp_path):
 
 
 def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monkeypatch):
+    now = datetime.now(timezone.utc)
     candles = [
         Candle(
-            opened_at=datetime(2025, 1, 1, hour, tzinfo=timezone.utc),
+            opened_at=now - timedelta(minutes=3 - index),
             open=D("1.1"), high=D("1.11"), low=D("1.09"), close=D("1.1"),
         )
-        for hour in (0, 1, 2)
+        for index in range(3)
     ]
     processed = []
     monkeypatch.setattr(monitor, "fetch_candles", lambda symbol, **kwargs: candles)
@@ -108,3 +109,30 @@ def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monke
     )
 
     assert processed == [candle.opened_at for candle in candles]
+
+
+def test_stale_candles_do_not_update_paper_outcomes_or_generate_signals(tmp_path, monkeypatch):
+    stale = Candle(
+        opened_at=datetime.now(timezone.utc) - timedelta(hours=2),
+        open=D("1.1"), high=D("1.12"), low=D("1.08"), close=D("1.1"),
+    )
+    processed = []
+    generated = []
+    monkeypatch.setattr(monitor, "fetch_candles", lambda symbol, **kwargs: [stale])
+    monkeypatch.setattr(
+        monitor, "process_candle_with_notifications",
+        lambda *args, **kwargs: processed.append(args[2]),
+    )
+    monkeypatch.setattr(
+        monitor, "generate_signal",
+        lambda *args, **kwargs: generated.append(True),
+    )
+    monkeypatch.setattr(monitor, "_send_session_status", lambda **kwargs: None)
+
+    monitor.run_monitor(
+        poll_seconds=60, symbols=("EURUSD",),
+        paper_db_path=str(tmp_path / "paper.sqlite"), once=True,
+    )
+
+    assert processed == []
+    assert generated == []
