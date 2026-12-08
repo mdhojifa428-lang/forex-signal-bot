@@ -67,3 +67,24 @@ def test_outcome_alert_is_marked_sent_once(tmp_path):
     assert mark_outcome_notification_sent(db, pending[0]["id"])
     assert not mark_outcome_notification_sent(db, pending[0]["id"])
     assert list_pending_outcome_notifications(db, "EURUSD") == []
+
+def test_partial_target_notifications_report_each_cumulative_level_result(tmp_path):
+    from forex_signal_bot.paper import (
+        list_pending_outcome_notifications, process_candle_with_notifications,
+    )
+
+    path = tmp_path / "paper.sqlite"
+    register_signal(path, signal())
+    candle = Candle(
+        opened_at=datetime(2025, 1, 1, 0, 1, tzinfo=timezone.utc),
+        open=D("1.1"), high=D("1.14"), low=D("1.10"), close=D("1.13"),
+    )
+    process_candle_with_notifications(path, "EURUSD", candle)
+    pending = list_pending_outcome_notifications(path, "EURUSD")
+    assert len(pending) == 3
+    assert "TP1 reached" in pending[0]["notification_text"]
+    assert "result: +0.333 R" in pending[0]["notification_text"]
+    assert "TP2 reached" in pending[1]["notification_text"]
+    assert "result: +1.000 R" in pending[1]["notification_text"]
+    assert "TP3 completed" in pending[2]["notification_text"]
+    assert "result: +2.000 R" in pending[2]["notification_text"]
