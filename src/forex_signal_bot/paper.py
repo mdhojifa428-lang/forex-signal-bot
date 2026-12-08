@@ -148,7 +148,12 @@ def process_candle(
 
             # If stop and a remaining target are touched in one bar, assume stop first.
             if stop_hit:
-                realized -= D(3 - level) / D(3)
+                # A gap through the stop is filled at the first available bar open.
+                risk_distance = abs(entry - stop)
+                direction_sign = D("1") if buy else D("-1")
+                fill = min(stop, candle.open) if buy else max(stop, candle.open)
+                remaining_fraction = D(3 - level) / D(3)
+                realized += remaining_fraction * direction_sign * (fill - entry) / risk_distance
                 status = "STOPPED"
             else:
                 while level < 3 and target_hit[level]:
@@ -259,7 +264,11 @@ def process_candle_with_notifications(path: str | Path, symbol: str, candle: Can
                 continue
             old_level, new_level = int(previous["hit_level"]), int(current["hit_level"])
             for level in range(old_level + 1, min(new_level, 2) + 1):
-                r_value = D(current["realized_r"])
+                prior_realized = D(previous["realized_r"])
+                level_gain = sum(
+                    (D(step) / D(3) for step in range(old_level + 1, level + 1)), D("0")
+                )
+                r_value = prior_realized + level_gain
                 text = (
                     f"PROFIT UPDATE — {symbol.upper()} {current['direction']}\n"
                     f"TP{level} reached. Paper realized result: {r_value:+.3f} R\n"
