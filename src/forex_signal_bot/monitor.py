@@ -16,6 +16,7 @@ from .paper import (
     process_candle_with_notifications, register_signal,
 )
 from .providers.yahoo_chart import fetch_candles
+from .quality import QualityConfig, check_candles
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
@@ -194,6 +195,19 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                     log.warning("%s: provider returned no candles", symbol)
                     continue
 
+                quality = check_candles(candles, config=QualityConfig(min_candles=1))
+                if not quality.accepted:
+                    log.warning("%s: invalid market candles; paper outcomes and signals suppressed (%s)",
+                                symbol, "; ".join(quality.reasons))
+                    continue
+
+                max_age = 1800 if timeframe == "15m" else 900
+                age = (datetime.now(timezone.utc) - candles[-1].opened_at.astimezone(timezone.utc)).total_seconds()
+                if age < 0 or age > max_age:
+                    log.warning("%s: stale market data (%d seconds old); paper outcomes and signals suppressed",
+                                symbol, int(age))
+                    continue
+
                 changed = _status_changed(paper_db_path, group, True)
                 if changed:
                     _send_session_status(
@@ -210,13 +224,6 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         db_path=paper_db_path, symbol=symbol,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
-
-                max_age = 1800 if timeframe == "15m" else 900
-                age = (datetime.now(timezone.utc) - candles[-1].opened_at.astimezone(timezone.utc)).total_seconds()
-                if age < 0 or age > max_age:
-                    log.warning("%s: stale market data (%d seconds old); signal suppressed",
-                                symbol, int(age))
-                    continue
 
                 signal = generate_signal(
                     symbol, candles, now=datetime.now(timezone.utc), timeframe=timeframe,
