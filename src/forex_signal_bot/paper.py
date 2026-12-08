@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from pathlib import Path
 
@@ -183,14 +184,23 @@ def list_trades(path: str | Path, *, status: str | None = None) -> list[dict]:
 
 
 def daily_report(path: str | Path, *, day: date | None = None) -> dict:
-    """Summarize paper-trade activity for a UTC entry date."""
+    """Summarize paper-trade activity for a Bangladesh-local entry date.
+
+    Trade timestamps are stored in UTC. Convert local midnight boundaries to
+    UTC and use a half-open interval to assign trades to the correct BDT day.
+    """
     initialize(path)
-    report_day = day or datetime.now(timezone.utc).date()
+    bdt = ZoneInfo("Asia/Dhaka")
+    report_day = day or datetime.now(bdt).date()
+    start_local = datetime.combine(report_day, time.min, tzinfo=bdt)
+    end_local = start_local + timedelta(days=1)
+    start_utc = start_local.astimezone(timezone.utc).isoformat()
+    end_utc = end_local.astimezone(timezone.utc).isoformat()
     with _connect(path) as db:
         rows = db.execute(
             "SELECT status, hit_level, realized_r, notification_status FROM paper_trades "
-            "WHERE substr(created_at, 1, 10)=?",
-            (report_day.isoformat(),),
+            "WHERE created_at >= ? AND created_at < ?",
+            (start_utc, end_utc),
         ).fetchall()
     statuses: dict[str, int] = {}
     realized_r = D("0")
