@@ -17,7 +17,9 @@ from .paper import (
 )
 from .providers.yahoo_chart import fetch_candles
 from .quality import QualityConfig, check_candles
-from .practice_lab import (\n    list_pending_practice_reports, mark_practice_report_sent, process_practice_lab,\n)
+from .practice_lab import (
+    list_pending_practice_reports, mark_practice_report_sent, process_practice_lab,
+)
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
