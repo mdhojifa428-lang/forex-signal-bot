@@ -10,7 +10,7 @@ Each symbol/timeframe receives a separate frozen candidate batch. Candidate trad
 
 At completion, the bot reports closed trades, wins/losses, win rate (when measurable), net R, and a conservative assessment. Fewer than 30 closed trades is explicitly labelled insufficient sample. Positive results are not automatically promoted.
 
-Completion reports are sent to the configured Telegram chat (or printed locally). Inspect trials with:
+Each proposal is announced with a clearly labelled PRACTICE STRATEGY Telegram alert. Proposal alerts and completion reports are stored in retryable outboxes and are marked delivered only after Telegram accepts the request (or the local fallback is printed). Completion reports are sent to the configured Telegram chat (or printed locally). Inspect trials with:
 
 ```sh
 python -m forex_signal_bot --practice-report
