@@ -158,7 +158,8 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 once: bool = False, timeframe: str = "5m",
                 max_daily_loss_r: Decimal = Decimal("3.0"),
                 max_concurrent_signals: int = 3,
-                daily_report_time: str = "21:00") -> None:
+                daily_report_time: str = "21:00",
+                max_holding_bars: int = 48) -> None:
     if poll_seconds < 60:
         raise ValueError("poll interval must be at least 60 seconds")
     if timeframe not in SUPPORTED_TIMEFRAMES:
@@ -167,6 +168,8 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
         raise ValueError("max_daily_loss_r must be positive")
     if max_concurrent_signals < 1:
         raise ValueError("max_concurrent_signals must be at least 1")
+    if max_holding_bars < 1:
+        raise ValueError("max_holding_bars must be at least 1")
     Path(paper_db_path).parent.mkdir(parents=True, exist_ok=True)
     while True:
         for symbol in symbols:
@@ -201,7 +204,9 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
 
                 log.info("%s: market data OK (%d %s candles)", symbol, len(candles), timeframe)
                 for candle in candles:
-                    process_candle_with_notifications(paper_db_path, symbol, candle)
+                    process_candle_with_notifications(
+                        paper_db_path, symbol, candle, max_holding_bars=max_holding_bars
+                    )
                     _deliver_outcomes(
                         db_path=paper_db_path, symbol=symbol,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
