@@ -29,7 +29,7 @@ This is a regular weekly schedule estimate, not a holiday calendar or broker sta
 
 The default `MAX_DAILY_LOSS_R=3.0` blocks new paper signals once the day's realized paper-journal result is at or below -3R. The default `MAX_CONCURRENT_SIGNALS=3` blocks additional signals while three paper trades remain open across the whole watchlist. These are configurable software guardrails, not risk recommendations.
 
-The daily-loss guard uses realized paper-journal R for signals created on the current UTC date. It does not calculate floating/unrealized loss on open paper trades, and R is not account-currency profit or loss. These controls do not protect a real trading account because the bot does not connect to a broker or place orders.
+The daily-loss guard sums realized paper-journal R for trades closed during the current Bangladesh-local calendar day (Asia/Dhaka). A trade contributes when its paper outcome is recorded as closed; open trades' floating/unrealized results are not included. R is not account-currency profit or loss. Older journal rows created before close-time tracking was added have no `closed_at` value and are excluded from this daily closed-trade calculation. These controls do not protect a real trading account because the bot does not connect to a broker or place orders.
 
 The daily Telegram report is sent once per Bangladesh calendar day at or after `DAILY_REPORT_TIME=21:00`. The monitor must be running; if it is stopped at the scheduled time, the report is sent when it next runs after that time. Report content is paper-journal statistics only.
 
@@ -78,7 +78,7 @@ View the local paper journal and pending notification count without contacting a
 python -m forex_signal_bot --status
 ```
 
-View today's UTC paper-trade summary, including TP1/TP2 progress, realized R, and pending alerts, without contacting a market-data provider:
+View today's Bangladesh-time paper-trade summary, including TP1/TP2 progress, realized R, and pending alerts, without contacting a market-data provider:
 
 ```bash
 python -m forex_signal_bot --report
@@ -98,7 +98,7 @@ View market data quality and regime context for a supported symbol (this contact
 python -m forex_signal_bot --research EURUSD
 ```
 
-The report groups trades by their UTC signal-creation date and counts trades that have reached TP1 and TP2 (including trades later stopped or completed). Realized R is a paper-journal measure, not account-currency profit/loss.
+The daily report groups signals by their Bangladesh-local creation date and counts trades that have reached TP1 and TP2 (including trades later stopped or completed). The daily-loss guard separately groups realized outcomes by Bangladesh-local close date. Realized R is a paper-journal measure, not account-currency profit/loss.
 
 The monitor prints signals when Telegram credentials are absent. Set `POLL_INTERVAL_SECONDS` to at least 60; default is 300. Set `PAPER_DB_PATH` to change the journal location. Optionally set `WATCHLIST_SYMBOLS` in `.env` to a comma-separated subset, for example `EURUSD,GBPUSD,GOLD_FUTURES`; leave it blank to scan the full default watchlist. Unsupported symbols are rejected rather than silently ignored. The monitor defaults to 5-minute candles. Set `SIGNAL_TIMEFRAME=15m` in `.env` to use 15-minute candles instead; supported values are `5m` and `15m`. Set `MAX_DAILY_LOSS_R` and `MAX_CONCURRENT_SIGNALS` to adjust paper signal guardrails. `MAX_HOLDING_BARS` controls the paper time exit (default 48 completed candles; at 5m this is about four hours of candle time, and at 15m about twelve hours). Set `DAILY_REPORT_TIME` to change the Bangladesh-time daily Telegram report schedule. The selected timeframe appears on each Telegram signal card. New alerts are labeled NEW; the existing paper journal sends separate TP/SL outcome alerts as candles progress. Because the Yahoo adapter supplies indicative OHLC bars rather than broker quotes, the bot does not claim to reliably label a signal as moved-away or cancelled in real time. This is periodic polling, not tick-by-tick monitoring. Stop with Ctrl+C.
 
