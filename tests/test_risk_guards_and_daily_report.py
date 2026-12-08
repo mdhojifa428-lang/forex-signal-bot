@@ -5,7 +5,7 @@ from forex_signal_bot import monitor
 
 
 def test_daily_loss_guard_blocks_at_configured_limit(monkeypatch):
-    monkeypatch.setattr(monitor, "daily_report", lambda path: {"realized_r": D("-3.0")})
+    monkeypatch.setattr(monitor, "daily_realized_result", lambda path, day=None: D("-3.0"))
     monkeypatch.setattr(monitor, "list_trades", lambda path, status=None: [])
     reason = monitor._risk_guard_reason(
         "unused.sqlite", max_daily_loss_r=D("3.0"), max_concurrent_signals=3,
@@ -14,7 +14,7 @@ def test_daily_loss_guard_blocks_at_configured_limit(monkeypatch):
 
 
 def test_concurrent_signal_guard_blocks_at_limit(monkeypatch):
-    monkeypatch.setattr(monitor, "daily_report", lambda path: {"realized_r": D("0")})
+    monkeypatch.setattr(monitor, "daily_realized_result", lambda path, day=None: D("0"))
     monkeypatch.setattr(monitor, "list_trades",
                         lambda path, status=None: [{"id": 1}, {"id": 2}, {"id": 3}])
     reason = monitor._risk_guard_reason(
@@ -24,7 +24,7 @@ def test_concurrent_signal_guard_blocks_at_limit(monkeypatch):
 
 
 def test_risk_guard_allows_signal_when_below_limits(monkeypatch):
-    monkeypatch.setattr(monitor, "daily_report", lambda path: {"realized_r": D("-1.0")})
+    monkeypatch.setattr(monitor, "daily_realized_result", lambda path, day=None: D("-1.0"))
     monkeypatch.setattr(monitor, "list_trades", lambda path, status=None: [{"id": 1}])
     assert monitor._risk_guard_reason(
         "unused.sqlite", max_daily_loss_r=D("3.0"), max_concurrent_signals=3,
@@ -33,7 +33,7 @@ def test_risk_guard_allows_signal_when_below_limits(monkeypatch):
 
 def test_daily_telegram_report_sends_once_after_bangladesh_cutoff(tmp_path, monkeypatch):
     sent = []
-    monkeypatch.setattr(monitor, "daily_report", lambda path, day: {
+    monkeypatch.setattr(monitor, "daily_report", lambda path, day, tz: {
         "day": day.isoformat(), "total": 2, "open": 1, "tp1_reached": 1,
         "tp2_reached": 0, "tp3_complete": 0, "stopped": 1, "time_exits": 0,
         "pending_notifications": 0, "realized_r": D("-0.333"),
