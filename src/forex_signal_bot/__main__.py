@@ -50,7 +50,7 @@ def _print_status(paper_db: str, telegram_configured: bool) -> None:
 def _print_daily_report(paper_db: str) -> None:
     Path(paper_db).parent.mkdir(parents=True, exist_ok=True)
     report = daily_report(paper_db)
-    print(f"Paper report (UTC): {report['day']}")
+    print(f"Paper report (Bangladesh time): {report['day']}")
     print(f"Signals: {report['total']}")
     print(f"Open: {report['open']}")
     print(f"TP1 reached: {report['tp1_reached']}")
@@ -115,7 +115,7 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="scan the watchlist once and exit")
     mode.add_argument("--report", action="store_true",
-                      help="show today's UTC paper-trade report without market requests")
+                      help="show today's Bangladesh-time paper-trade report without market requests")
     mode.add_argument("--performance", action="store_true",
                       help="show completed paper-trade performance overall and by symbol")
     mode.add_argument("--status", action="store_true",
