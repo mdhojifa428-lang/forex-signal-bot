@@ -87,12 +87,13 @@ def test_monitor_rejects_unsupported_timeframe(tmp_path):
 
 
 def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monkeypatch):
+    now = datetime.now(timezone.utc)
     candles = [
         Candle(
-            opened_at=datetime(2025, 1, 1, hour, tzinfo=timezone.utc),
+            opened_at=now - timedelta(minutes=3 - index),
             open=D("1.1"), high=D("1.11"), low=D("1.09"), close=D("1.1"),
         )
-        for hour in (0, 1, 2)
+        for index in range(3)
     ]
     processed = []
     monkeypatch.setattr(monitor, "fetch_candles", lambda symbol, **kwargs: candles)
