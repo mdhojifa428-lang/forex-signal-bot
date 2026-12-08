@@ -228,13 +228,17 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
 
                 # AI-02 proposes bounded research variants; AI-01 paper-tests
                 # them in a separate journal for 14 calendar days.
-                for practice_message in process_practice_lab(
-                    paper_db_path, symbol, timeframe, candles
-                ):
-                    if telegram_token and telegram_chat_id:
-                        send_message(telegram_token, telegram_chat_id, practice_message)
-                    else:
-                        print(practice_message, flush=True)
+                try:
+                    for practice_message in process_practice_lab(
+                        paper_db_path, symbol, timeframe, candles
+                    ):
+                        if telegram_token and telegram_chat_id:
+                            send_message(telegram_token, telegram_chat_id, practice_message)
+                        else:
+                            print(practice_message, flush=True)
+                except Exception as exc:
+                    # Experimental research must never disable the primary signal engine.
+                    log.warning("%s: Practice Strategy lab failed (%s)", symbol, type(exc).__name__)
 
                 signal = generate_signal(
                     symbol, candles, now=datetime.now(timezone.utc), timeframe=timeframe,
