@@ -112,5 +112,9 @@ bash run-termux.sh
 
 The launcher creates `.venv` if needed, installs the local project, checks that both Telegram settings are present without displaying them, and starts periodic signal monitoring. Stop it with Ctrl+C. The launcher does not place broker orders.
 
+## Forward paper testing
+
+See [docs/FORWARD_PAPER_TESTING.md](docs/FORWARD_PAPER_TESTING.md) for a practical validation checklist and minimum review criteria before considering any real-money use.
+
 ## Safety and development status
 The bot does not execute trades. Validate every market-data feed and signal against the intended broker before considering any use. A green CI run confirms code tests only; it is not a performance validation.
