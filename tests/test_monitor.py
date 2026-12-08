@@ -60,9 +60,11 @@ def test_monitor_passes_selected_timeframe_to_provider_and_strategy(tmp_path, mo
         opened_at=datetime.now(timezone.utc) - timedelta(minutes=1),
         open=D("1.1"), high=D("1.12"), low=D("1.08"), close=D("1.1"),
     )
-    calls = {}
-    monkeypatch.setattr(monitor, "fetch_candles",
-                        lambda symbol, **kwargs: (calls.update(provider=kwargs) or [candle]))
+    calls = {"providers": []}
+    def fake_fetch(symbol, **kwargs):
+        calls["providers"].append(kwargs)
+        return [candle]
+    monkeypatch.setattr(monitor, "fetch_candles", fake_fetch)
     monkeypatch.setattr(monitor, "generate_signal",
                         lambda *args, **kwargs: calls.update(strategy=kwargs) or None)
     monkeypatch.setattr(monitor, "process_candle_with_notifications", lambda *args, **kwargs: 0)
@@ -73,7 +75,8 @@ def test_monitor_passes_selected_timeframe_to_provider_and_strategy(tmp_path, mo
         once=True, timeframe="15m",
     )
 
-    assert calls["provider"]["interval"] == "15m"
+    assert calls["providers"][0]["interval"] == "15m"
+    assert calls["providers"][1] == {"interval": "1d", "period": "2y"}
     assert calls["strategy"]["timeframe"] == "15m"
 
 
