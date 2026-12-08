@@ -20,6 +20,7 @@ from .quality import QualityConfig, check_candles
 from .practice_lab import (
     list_pending_practice_alerts, list_pending_practice_reports,
     mark_practice_alert_sent, mark_practice_report_sent, process_practice_lab,
+    needs_historical_research,
 )
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
 from .symbols import DEFAULT_SYMBOLS
@@ -232,7 +233,22 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 # AI-02 proposes bounded research variants; AI-01 paper-tests
                 # them in a separate journal for 14 calendar days.
                 try:
-                    process_practice_lab(paper_db_path, symbol, timeframe, candles)
+                    historical_candles = None
+                    if needs_historical_research(paper_db_path, symbol, timeframe):
+                        try:
+                            historical_candles = fetch_candles(
+                                symbol, interval="1d", period="2y"
+                            )
+                            log.info("%s: AI-02 loaded %d daily candles for two-year research",
+                                     symbol, len(historical_candles))
+                        except Exception as history_exc:
+                            log.warning("%s: AI-02 two-year history unavailable (%s); "
+                                        "no new Practice Strategy candidates will be proposed",
+                                        symbol, type(history_exc).__name__)
+                    process_practice_lab(
+                        paper_db_path, symbol, timeframe, candles,
+                        historical_candles=historical_candles,
+                    )
                     for alert in list_pending_practice_alerts(paper_db_path, symbol):
                         if telegram_token and telegram_chat_id:
                             send_message(telegram_token, telegram_chat_id, alert["notification_text"])
