@@ -195,6 +195,13 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                     log.warning("%s: provider returned no candles", symbol)
                     continue
 
+                max_age = 1800 if timeframe == "15m" else 900
+                age = (datetime.now(timezone.utc) - candles[-1].opened_at.astimezone(timezone.utc)).total_seconds()
+                if age < 0 or age > max_age:
+                    log.warning("%s: stale market data (%d seconds old); paper outcomes and signal suppressed",
+                                symbol, int(age))
+                    continue
+
                 changed = _status_changed(paper_db_path, group, True)
                 if changed:
                     _send_session_status(
@@ -211,13 +218,6 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         db_path=paper_db_path, symbol=symbol,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
-
-                max_age = 1800 if timeframe == "15m" else 900
-                age = (datetime.now(timezone.utc) - candles[-1].opened_at.astimezone(timezone.utc)).total_seconds()
-                if age < 0 or age > max_age:
-                    log.warning("%s: stale market data (%d seconds old); signal suppressed",
-                                symbol, int(age))
-                    continue
 
                 signal = generate_signal(
                     symbol, candles, now=datetime.now(timezone.utc), timeframe=timeframe,
