@@ -136,3 +136,20 @@ def test_timeframe_env_rejects_unsupported_value(monkeypatch):
     monkeypatch.setenv("SIGNAL_TIMEFRAME", "1h")
     with pytest.raises(ValueError, match="SIGNAL_TIMEFRAME"):
         cli._timeframe_from_env()
+
+
+
+def test_performance_command_prints_empty_report_without_market_scan(tmp_path, monkeypatch, capsys):
+    db_path = tmp_path / "performance.sqlite"
+    monkeypatch.setattr(cli, "_load_dotenv", lambda: None)
+    monkeypatch.setenv("PAPER_DB_PATH", str(db_path))
+    monkeypatch.setattr(cli, "run_monitor",
+                        lambda **kwargs: (_ for _ in ()).throw(AssertionError("market scan should not run")))
+
+    cli.main(["--performance"])
+
+    output = capsys.readouterr().out
+    assert "Paper performance" in output
+    assert "OVERALL: closed=0" in output
+    assert "Still open: 0" in output
+    assert "not live account profit or loss" in output
