@@ -270,6 +270,15 @@ def process_practice_lab(path: str | Path, symbol: str, timeframe: str,
                 net = sum((D(row["realized_r"]) for row in closed), D("0"))
                 count = len(closed)
                 rate = D(wins) * D("100") / D(count) if count else None
+                average_r = net / D(count) if count else None
+                gains = sum((max(D(row["realized_r"]), D("0")) for row in closed), D("0"))
+                losses_r = -sum((min(D(row["realized_r"]), D("0")) for row in closed), D("0"))
+                profit_factor = gains / losses_r if losses_r else (D("Infinity") if gains else None)
+                cumulative = peak = drawdown = D("0")
+                for row in closed:
+                    cumulative += D(row["realized_r"])
+                    peak = max(peak, cumulative)
+                    drawdown = max(drawdown, peak - cumulative)
                 report = (
                     f"14-DAY PRACTICE REPORT — {candidate['symbol']} {candidate['timeframe']}\n"
                     f"Strategy: {candidate['label']}\n"
@@ -281,6 +290,14 @@ def process_practice_lab(path: str | Path, symbol: str, timeframe: str,
                     "Closed paper trades: 0 | Win rate: N/A"
                 )
                 report += f"\nNet result: {net:+.3f} R\n" if count else "\nNet result: N/A\n"
+                if count:
+                    factor_text = "infinite" if profit_factor is not None and profit_factor.is_infinite() else (
+                        f"{profit_factor:.2f}" if profit_factor is not None else "N/A"
+                    )
+                    report += (
+                        f"Average: {average_r:+.3f} R | Profit factor: {factor_text}\n"
+                        f"Max closed-trade drawdown: {drawdown:.3f} R\n"
+                    )
                 if count < 30:
                     report += "AI-02 assessment: insufficient sample; do not promote."
                 elif net > 0:
@@ -300,16 +317,27 @@ def practice_report(path: str | Path) -> dict:
         output = []
         for candidate in candidates:
             rows = db.execute(
-                "SELECT status,realized_r FROM practice_trades WHERE candidate_id=?",
+                "SELECT status,realized_r FROM practice_trades WHERE candidate_id=? ORDER BY id",
                 (candidate["id"],)
             ).fetchall()
             closed = [row for row in rows if row["status"] != "OPEN"]
-            net = sum((D(row["realized_r"]) for row in closed), D("0"))
+            values = [D(row["realized_r"]) for row in closed]
+            net = sum(values, D("0"))
+            wins = sum(value > 0 for value in values)
+            losses = sum(value < 0 for value in values)
+            gross_profit = sum((max(value, D("0")) for value in values), D("0"))
+            gross_loss = -sum((min(value, D("0")) for value in values), D("0"))
             output.append({
                 "label": candidate["label"], "symbol": candidate["symbol"],
                 "timeframe": candidate["timeframe"], "status": candidate["status"],
                 "created_at": candidate["created_at"], "expires_at": candidate["expires_at"],
                 "trades": len(rows), "open": sum(row["status"] == "OPEN" for row in rows),
-                "closed": len(closed), "net_r": net,
+                "closed": len(closed), "wins": wins, "losses": losses,
+                "win_rate_pct": D(wins) * D("100") / D(len(closed)) if closed else None,
+                "net_r": net,
+                "average_r": net / D(len(closed)) if closed else None,
+                "profit_factor": gross_profit / gross_loss if gross_loss else (
+                    D("Infinity") if gross_profit else None
+                ),
             })
         return {"candidates": output}
