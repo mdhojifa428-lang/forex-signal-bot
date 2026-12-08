@@ -3,7 +3,8 @@ from decimal import Decimal as D
 
 from forex_signal_bot.practice_lab import (
     TRIAL_DAYS, _update_trade, ensure_practice_candidates,
-    list_pending_practice_reports, mark_practice_report_sent,
+    list_pending_practice_alerts, list_pending_practice_reports,
+    mark_practice_alert_sent, mark_practice_report_sent,
     practice_report, process_practice_lab,
 )
 from forex_signal_bot.quality import Candle
@@ -33,6 +34,11 @@ def test_ai02_creates_labeled_bounded_practice_candidates(tmp_path):
     assert {item["breakout_period"] for item in created} == {10, 20, 30}
     assert all(item["status"] == "PRACTICE" for item in created)
     assert all(item["label"].startswith("Practice Strategy") for item in created)
+    alerts = list_pending_practice_alerts(db, "EURUSD")
+    assert len(alerts) == 3
+    assert all("PRACTICE STRATEGY" in item["notification_text"] for item in alerts)
+    assert mark_practice_alert_sent(db, alerts[0]["id"])
+    assert len(list_pending_practice_alerts(db, "EURUSD")) == 2
     for item in created:
         assert datetime.fromisoformat(item["expires_at"]) - datetime.fromisoformat(item["created_at"]) == timedelta(days=TRIAL_DAYS)
 
