@@ -160,6 +160,7 @@ def main(argv=None):
     try:
         max_daily_loss_r = Decimal(os.getenv("MAX_DAILY_LOSS_R", "3.0"))
         max_concurrent_signals = int(os.getenv("MAX_CONCURRENT_SIGNALS", "3"))
+        max_holding_bars = int(os.getenv("MAX_HOLDING_BARS", "48"))
     except Exception as exc:
         raise ValueError("MAX_DAILY_LOSS_R and MAX_CONCURRENT_SIGNALS must be valid numbers") from exc
 
@@ -174,6 +175,7 @@ def main(argv=None):
         max_daily_loss_r=max_daily_loss_r,
         max_concurrent_signals=max_concurrent_signals,
         daily_report_time=os.getenv("DAILY_REPORT_TIME", "21:00"),
+        max_holding_bars=max_holding_bars,
     )
 
 
