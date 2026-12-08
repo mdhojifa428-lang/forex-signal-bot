@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from pathlib import Path
 
@@ -45,6 +46,7 @@ def initialize(path: str | Path) -> None:
                 realized_r TEXT NOT NULL DEFAULT '0',
                 status TEXT NOT NULL DEFAULT 'OPEN',
                 last_candle TEXT,
+                closed_at TEXT,
                 created_at TEXT NOT NULL,
                 notification_status TEXT NOT NULL DEFAULT 'PENDING',
                 notification_text TEXT NOT NULL DEFAULT ''
@@ -55,6 +57,8 @@ def initialize(path: str | Path) -> None:
         columns = {row["name"] for row in db.execute("PRAGMA table_info(paper_trades)")}
         if "bars_held" not in columns:
             db.execute("ALTER TABLE paper_trades ADD COLUMN bars_held INTEGER NOT NULL DEFAULT 0")
+        if "closed_at" not in columns:
+            db.execute("ALTER TABLE paper_trades ADD COLUMN closed_at TEXT")
         if "notification_status" not in columns:
             db.execute(
                 "ALTER TABLE paper_trades ADD COLUMN notification_status "
@@ -163,9 +167,10 @@ def process_candle(
 
             db.execute("""
                 UPDATE paper_trades
-                SET hit_level=?, bars_held=?, realized_r=?, status=?, last_candle=?
+                SET hit_level=?, bars_held=?, realized_r=?, status=?, last_candle=?,
+                    closed_at=CASE WHEN ? != 'OPEN' THEN ? ELSE closed_at END
                 WHERE id=?
-            """, (level, bars_held, str(realized), status, stamp, row["id"]))
+            """, (level, bars_held, str(realized), status, stamp, status, stamp, row["id"]))
             updated += 1
     return updated
 
@@ -182,15 +187,39 @@ def list_trades(path: str | Path, *, status: str | None = None) -> list[dict]:
         return [dict(row) for row in rows]
 
 
-def daily_report(path: str | Path, *, day: date | None = None) -> dict:
-    """Summarize paper-trade activity for a UTC entry date."""
+def daily_realized_result(
+    path: str | Path, *, day: date | None = None, tz=ZoneInfo("Asia/Dhaka")
+) -> Decimal:
+    """Sum realized R for trades closed during one local calendar day."""
     initialize(path)
-    report_day = day or datetime.now(timezone.utc).date()
+    report_day = day or datetime.now(tz).date()
+    start_local = datetime.combine(report_day, time.min, tzinfo=tz)
+    end_local = start_local + timedelta(days=1)
+    start_utc = start_local.astimezone(timezone.utc).isoformat()
+    end_utc = end_local.astimezone(timezone.utc).isoformat()
+    with _connect(path) as db:
+        rows = db.execute(
+            "SELECT realized_r FROM paper_trades WHERE closed_at >= ? AND closed_at < ?",
+            (start_utc, end_utc),
+        ).fetchall()
+    return sum((D(row["realized_r"]) for row in rows), D("0"))
+
+
+def daily_report(
+    path: str | Path, *, day: date | None = None, tz=ZoneInfo("Asia/Dhaka")
+) -> dict:
+    """Summarize paper trades created within one calendar day in the supplied timezone."""
+    initialize(path)
+    report_day = day or datetime.now(tz).date()
+    start_local = datetime.combine(report_day, time.min, tzinfo=tz)
+    end_local = start_local + timedelta(days=1)
+    start_utc = start_local.astimezone(timezone.utc).isoformat()
+    end_utc = end_local.astimezone(timezone.utc).isoformat()
     with _connect(path) as db:
         rows = db.execute(
             "SELECT status, hit_level, realized_r, notification_status FROM paper_trades "
-            "WHERE substr(created_at, 1, 10)=?",
-            (report_day.isoformat(),),
+            "WHERE created_at >= ? AND created_at < ?",
+            (start_utc, end_utc),
         ).fetchall()
     statuses: dict[str, int] = {}
     realized_r = D("0")
