@@ -3,6 +3,7 @@ from decimal import Decimal as D
 
 from forex_signal_bot.practice_lab import (
     TRIAL_DAYS, _update_trade, ensure_practice_candidates,
+    list_pending_practice_reports, mark_practice_report_sent,
     practice_report, process_practice_lab,
 )
 from forex_signal_bot.quality import Candle
@@ -58,6 +59,11 @@ def test_14_day_expiry_completes_candidates_and_report_is_available(tmp_path):
     result = practice_report(db)
     assert len(result["candidates"]) == 3
     assert {item["status"] for item in result["candidates"]} == {"COMPLETED"}
+    pending = list_pending_practice_reports(db, "EURUSD")
+    assert len(pending) == 3
+    assert mark_practice_report_sent(db, pending[0]["id"])
+    assert not mark_practice_report_sent(db, pending[0]["id"])
+    assert len(list_pending_practice_reports(db, "EURUSD")) == 2
 
 
 def test_stop_wins_ambiguous_same_candle_practice_trade(tmp_path):
