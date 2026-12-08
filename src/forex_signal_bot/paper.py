@@ -209,6 +209,7 @@ def daily_report(path: str | Path, *, day: date | None = None) -> dict:
         "open": statuses.get("OPEN", 0),
         "tp3_complete": statuses.get("TP3_COMPLETE", 0),
         "stopped": statuses.get("STOPPED", 0),
+        "time_exits": statuses.get("TIME_EXIT", 0),
         "tp1_reached": tp1_reached,
         "tp2_reached": tp2_reached,
         "pending_notifications": pending,
@@ -216,11 +217,11 @@ def daily_report(path: str | Path, *, day: date | None = None) -> dict:
     }
 
 
-def process_candle_with_notifications(path: str | Path, symbol: str, candle: Candle) -> int:
+def process_candle_with_notifications(path: str | Path, symbol: str, candle: Candle, *, max_holding_bars: int = 48) -> int:
     """Process a candle and queue Telegram alerts for new TP/SL outcomes."""
     before = {trade["id"]: trade for trade in list_trades(path, status="OPEN")
               if trade["symbol"] == symbol.upper()}
-    updated = process_candle(path, symbol, candle)
+    updated = process_candle(path, symbol, candle, max_holding_bars=max_holding_bars)
     after = {trade["id"]: trade for trade in list_trades(path)}
     with _connect(path) as db:
         for trade_id, previous in before.items():
@@ -252,6 +253,18 @@ def process_candle_with_notifications(path: str | Path, symbol: str, candle: Can
                     "INSERT OR IGNORE INTO outcome_notifications "
                     "(event_key,symbol,notification_text) VALUES (?,?,?)",
                     (f"{trade_id}:STOPPED", symbol.upper(), text),
+                )
+            elif previous["status"] == "OPEN" and current["status"] == "TIME_EXIT":
+                result = D(current["realized_r"])
+                text = (
+                    f"TIME EXIT — {symbol.upper()} {current['direction']}\n"
+                    f"Maximum holding period reached. Close-price paper result: {result:+.3f} R\n"
+                    "Paper-trading estimate only; not live account P/L."
+                )
+                db.execute(
+                    "INSERT OR IGNORE INTO outcome_notifications "
+                    "(event_key,symbol,notification_text) VALUES (?,?,?)",
+                    (f"{trade_id}:TIME_EXIT", symbol.upper(), text),
                 )
             elif previous["status"] == "OPEN" and current["status"] == "TP3_COMPLETE":
                 result = D(current["realized_r"])
@@ -296,7 +309,7 @@ def performance_report(path: str | Path) -> dict:
     with _connect(path) as db:
         rows = db.execute(
             "SELECT symbol, realized_r, created_at, id FROM paper_trades "
-            "WHERE status IN ('STOPPED', 'TP3_COMPLETE') ORDER BY created_at, id"
+            "WHERE status IN ('STOPPED', 'TP3_COMPLETE', 'TIME_EXIT') ORDER BY created_at, id"
         ).fetchall()
 
     def summarize(items: list[dict]) -> dict:
