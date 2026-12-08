@@ -169,11 +169,11 @@ def ensure_practice_candidates(path: str | Path, symbol: str, timeframe: str,
                 "SELECT id FROM practice_candidates WHERE candidate_key=?", (key,)
             ).fetchone()
             alert = (
-                f"PRACTICE STRATEGY — {symbol} {timeframe}\\n"
-                f"Proposed by AI-02 research engine: {label}\\n"
-                f"Market regime: {regime}\\n"
-                f"Reason: {rationale}\\n"
-                f"Trial: {TRIAL_DAYS} calendar days\\n"
+                f"PRACTICE STRATEGY — {symbol} {timeframe}\n"
+                f"Proposed by AI-02 research engine: {label}\n"
+                f"Market regime: {regime}\n"
+                f"Reason: {rationale}\n"
+                f"Trial: {TRIAL_DAYS} calendar days\n"
                 "AI-01 will paper-test this candidate only. No live order."
             )
             db.execute(
