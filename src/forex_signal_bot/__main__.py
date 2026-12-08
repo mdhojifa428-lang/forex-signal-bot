@@ -97,8 +97,16 @@ def _print_practice_report(paper_db: str) -> None:
         return
     for item in report["candidates"]:
         print(f"{item['label']} | {item['symbol']} {item['timeframe']} | {item['status']}")
+        win_rate = "N/A" if item["win_rate_pct"] is None else f"{item['win_rate_pct']:.1f}%"
+        average = "N/A" if item["average_r"] is None else f"{item['average_r']:+.3f} R"
+        factor = item["profit_factor"]
+        factor_text = "N/A" if factor is None else (
+            "infinite" if factor.is_infinite() else f"{factor:.2f}"
+        )
         print(f"  Trades: {item['trades']} | Closed: {item['closed']} | "
-              f"Open: {item['open']} | Net: {item['net_r']:+.3f} R")
+              f"Open: {item['open']} | Wins: {item['wins']} | Losses: {item['losses']}")
+        print(f"  Win rate: {win_rate} | Net: {item['net_r']:+.3f} R | "
+              f"Average: {average} | Profit factor: {factor_text}")
         print(f"  Started: {item['created_at']} | Expires: {item['expires_at']}")
     print("Experimental paper results only; no live orders or profitability guarantee.")
 
