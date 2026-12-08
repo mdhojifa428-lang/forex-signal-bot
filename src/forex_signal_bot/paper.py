@@ -41,6 +41,7 @@ def initialize(path: str | Path) -> None:
                 tp2 TEXT NOT NULL,
                 tp3 TEXT NOT NULL,
                 hit_level INTEGER NOT NULL DEFAULT 0,
+                bars_held INTEGER NOT NULL DEFAULT 0,
                 realized_r TEXT NOT NULL DEFAULT '0',
                 status TEXT NOT NULL DEFAULT 'OPEN',
                 last_candle TEXT,
@@ -52,6 +53,8 @@ def initialize(path: str | Path) -> None:
         # Migrate journals created by earlier releases. Existing historical
         # trades are marked SENT so upgrading never broadcasts old signals.
         columns = {row["name"] for row in db.execute("PRAGMA table_info(paper_trades)")}
+        if "bars_held" not in columns:
+            db.execute("ALTER TABLE paper_trades ADD COLUMN bars_held INTEGER NOT NULL DEFAULT 0")
         if "notification_status" not in columns:
             db.execute(
                 "ALTER TABLE paper_trades ADD COLUMN notification_status "
