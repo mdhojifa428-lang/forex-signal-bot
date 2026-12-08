@@ -168,8 +168,10 @@ def _update_trade(db, trade: sqlite3.Row, candle: Candle) -> None:
     stamp = candle.opened_at.isoformat()
     if stop_hit:
         remaining = D(3 - hit) / D(3)
-        # Fill at stop, conservatively; no broker quote is available in OHLC data.
-        realized -= remaining
+        # Model a gap through the stop at the first available bar open.
+        fill = min(stop, candle.open) if buy else max(stop, candle.open)
+        direction = D("1") if buy else D("-1")
+        realized += remaining * direction * (fill - entry) / risk
         db.execute(
             "UPDATE practice_trades SET bars_held=?,last_candle=?,realized_r=?,"
             "status='STOPPED',closed_at=? WHERE id=?",
