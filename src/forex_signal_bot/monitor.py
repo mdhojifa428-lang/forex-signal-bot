@@ -134,7 +134,7 @@ def _maybe_send_daily_report(*, db_path: str, telegram_token: str,
         f"Signals: {report['total']} | Open: {report['open']}\n"
         f"TP1: {report['tp1_reached']} | TP2: {report['tp2_reached']} | "
         f"TP3 complete: {report['tp3_complete']}\n"
-        f"Stopped: {report['stopped']}\n"
+        f"Stopped: {report['stopped']} | Time exits: {report['time_exits']}\n"
         f"Realized result: {Decimal(str(report['realized_r'])):+.3f} R\n"
         f"Pending alerts: {report['pending_notifications']}\n"
         "Paper/research estimate only; not live account profit or loss."
