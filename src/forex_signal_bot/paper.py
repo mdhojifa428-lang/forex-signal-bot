@@ -182,15 +182,22 @@ def list_trades(path: str | Path, *, status: str | None = None) -> list[dict]:
         return [dict(row) for row in rows]
 
 
-def daily_report(path: str | Path, *, day: date | None = None) -> dict:
-    """Summarize paper-trade activity for a UTC entry date."""
+def daily_report(
+    path: str | Path, *, day: date | None = None, tz=timezone.utc
+) -> dict:
+    """Summarize paper trades created within one calendar day in the supplied timezone."""
     initialize(path)
-    report_day = day or datetime.now(timezone.utc).date()
+    report_day = day or datetime.now(tz).date()
+    start = datetime(report_day.year, report_day.month, report_day.day, tzinfo=tz)
+    end = datetime(report_day.year, report_day.month, report_day.day, tzinfo=tz)
+    from datetime import timedelta
+    start_utc = start.astimezone(timezone.utc).isoformat()
+    end_utc = (end + timedelta(days=1)).astimezone(timezone.utc).isoformat()
     with _connect(path) as db:
         rows = db.execute(
             "SELECT status, hit_level, realized_r, notification_status FROM paper_trades "
-            "WHERE substr(created_at, 1, 10)=?",
-            (report_day.isoformat(),),
+            "WHERE created_at >= ? AND created_at < ?",
+            (start_utc, end_utc),
         ).fetchall()
     statuses: dict[str, int] = {}
     realized_r = D("0")
@@ -230,7 +237,11 @@ def process_candle_with_notifications(path: str | Path, symbol: str, candle: Can
                 continue
             old_level, new_level = int(previous["hit_level"]), int(current["hit_level"])
             for level in range(old_level + 1, min(new_level, 2) + 1):
-                r_value = D(current["realized_r"])
+                prior_realized = D(previous["realized_r"])
+                level_gain = sum(
+                    (D(step) / D(3) for step in range(old_level + 1, level + 1)), D("0")
+                )
+                r_value = prior_realized + level_gain
                 text = (
                     f"PROFIT UPDATE — {symbol.upper()} {current['direction']}\n"
                     f"TP{level} reached. Paper realized result: {r_value:+.3f} R\n"
