@@ -108,3 +108,33 @@ def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monke
     )
 
     assert processed == [candle.opened_at for candle in candles]
+
+
+
+def test_invalid_candles_do_not_update_paper_journal_or_generate_signals(tmp_path, monkeypatch):
+    from decimal import Decimal as D
+
+    bad_candle = Candle(
+        opened_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+        open=D("1.1"), high=D("NaN"), low=D("1.0"), close=D("1.1"),
+    )
+    processed = []
+    generated = []
+    monkeypatch.setattr(monitor, "fetch_candles", lambda symbol, **kwargs: [bad_candle])
+    monkeypatch.setattr(
+        monitor, "process_candle_with_notifications",
+        lambda *args, **kwargs: processed.append(args[2]),
+    )
+    monkeypatch.setattr(
+        monitor, "generate_signal",
+        lambda *args, **kwargs: generated.append(True),
+    )
+    monkeypatch.setattr(monitor, "_send_session_status", lambda **kwargs: None)
+
+    monitor.run_monitor(
+        poll_seconds=60, symbols=("EURUSD",),
+        paper_db_path=str(tmp_path / "paper.sqlite"), once=True,
+    )
+
+    assert processed == []
+    assert generated == []
