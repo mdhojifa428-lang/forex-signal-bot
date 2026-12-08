@@ -12,6 +12,7 @@ from typing import Sequence
 
 from .quality import Candle
 from .research import analyze_market
+from .historical_research import research_two_years, historical_research_summary
 from .strategy import generate_signal
 
 D = Decimal
@@ -100,8 +101,12 @@ def initialize_lab(path: str | Path) -> None:
             db.execute("ALTER TABLE practice_trades ADD COLUMN last_candle TEXT")
 
 
-def _proposals(regime: str) -> list[tuple[int, str]]:
+def _proposals(regime: str, historical_results=None) -> list[tuple[int, str]]:
     """AI-02's transparent candidate generator; no opaque model or prediction."""
+    if historical_results:
+        summary = historical_research_summary(historical_results)
+        return [(item.breakout_period, f"{summary} Candidate ranked by 2-year holdout net R.")
+                for item in historical_results[:3]]
     if regime == "RANGE":
         return [(30, "Range regime: test slower breakout windows to reduce noise"),
                 (40, "Range regime: test slower breakout windows to reduce noise"),
@@ -117,11 +122,16 @@ def _proposals(regime: str) -> list[tuple[int, str]]:
 
 def ensure_practice_candidates(path: str | Path, symbol: str, timeframe: str,
                                candles: Sequence[Candle], *,
-                               now: datetime | None = None) -> list[dict]:
+                               now: datetime | None = None,
+                               historical_candles: Sequence[Candle] | None = None) -> list[dict]:
     """Create one frozen 14-day candidate batch when no earlier batch is active."""
     initialize_lab(path)
     current = _now(now)
-    if len(candles) < 60:
+    if len(candles) < 60 or historical_candles is None:
+        return []
+    try:
+        historical_results = research_two_years(historical_candles)
+    except ValueError:
         return []
     regime = analyze_market(candles).regime
     symbol = symbol.upper()
@@ -155,7 +165,7 @@ def ensure_practice_candidates(path: str | Path, symbol: str, timeframe: str,
             if completed < total:
                 return []
         expiry = current + timedelta(days=TRIAL_DAYS)
-        for period, rationale in _proposals(regime):
+        for period, rationale in _proposals(regime, historical_results):
             key = f"{symbol}:{timeframe}:{current.isoformat()}:{period}"
             label = f"Practice Strategy — {period}-bar breakout"
             db.execute(
@@ -239,14 +249,16 @@ def _update_trade(db, trade: sqlite3.Row, candle: Candle) -> None:
 
 def process_practice_lab(path: str | Path, symbol: str, timeframe: str,
                          candles: Sequence[Candle], *,
-                         now: datetime | None = None) -> list[str]:
+                         now: datetime | None = None,
+                         historical_candles: Sequence[Candle] | None = None) -> list[str]:
     """Update forward-only paper trials and return newly completed 14-day reports."""
     initialize_lab(path)
     current = _now(now)
     if not candles:
         return []
     symbol = symbol.upper()
-    ensure_practice_candidates(path, symbol, timeframe, candles, now=current)
+    ensure_practice_candidates(path, symbol, timeframe, candles, now=current,
+                               historical_candles=historical_candles)
     latest = candles[-1]
     reports: list[str] = []
     with _db(path) as db:
@@ -394,6 +406,23 @@ def practice_report(path: str | Path) -> dict:
             "pending_alerts": pending_alerts,
         }
 
+
+
+
+def needs_historical_research(path: str | Path, symbol: str, timeframe: str) -> bool:
+    """Avoid repeated two-year downloads while a frozen candidate batch is active."""
+    initialize_lab(path)
+    with _db(path) as db:
+        active = db.execute(
+            "SELECT 1 FROM practice_candidates WHERE symbol=? AND timeframe=? "
+            "AND status='PRACTICE' LIMIT 1", (symbol.upper(), timeframe)
+        ).fetchone()
+        open_trade = db.execute(
+            "SELECT 1 FROM practice_trades t JOIN practice_candidates c ON c.id=t.candidate_id "
+            "WHERE c.symbol=? AND c.timeframe=? AND t.status='OPEN' LIMIT 1",
+            (symbol.upper(), timeframe)
+        ).fetchone()
+        return not active and not open_trade
 
 
 def list_pending_practice_reports(path: str | Path, symbol: str) -> list[dict]:
