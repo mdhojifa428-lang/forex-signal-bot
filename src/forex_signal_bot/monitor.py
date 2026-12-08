@@ -17,6 +17,7 @@ from .paper import (
 )
 from .providers.yahoo_chart import fetch_candles
 from .quality import QualityConfig, check_candles
+from .practice_lab import process_practice_lab
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
@@ -224,6 +225,16 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         db_path=paper_db_path, symbol=symbol,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
+
+                # AI-02 proposes bounded research variants; AI-01 paper-tests
+                # them in a separate journal for 14 calendar days.
+                for practice_message in process_practice_lab(
+                    paper_db_path, symbol, timeframe, candles
+                ):
+                    if telegram_token and telegram_chat_id:
+                        send_message(telegram_token, telegram_chat_id, practice_message)
+                    else:
+                        print(practice_message, flush=True)
 
                 signal = generate_signal(
                     symbol, candles, now=datetime.now(timezone.utc), timeframe=timeframe,
