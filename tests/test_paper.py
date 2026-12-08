@@ -297,3 +297,23 @@ def test_legacy_paper_database_migrates_bars_held_column(tmp_path):
     initialize(path)
     columns = {row[1] for row in sqlite3.connect(path).execute("PRAGMA table_info(paper_trades)")}
     assert "bars_held" in columns
+
+
+
+def test_time_exit_queues_outcome_notification(tmp_path):
+    from forex_signal_bot.paper import (
+        list_pending_outcome_notifications,
+        process_candle_with_notifications,
+    )
+
+    path = tmp_path / "paper.sqlite"
+    register_signal(path, signal())
+    candle = Candle(
+        opened_at=datetime(2025, 1, 1, 0, 1, tzinfo=timezone.utc),
+        open=D("1.1"), high=D("1.105"), low=D("1.095"), close=D("1.105"),
+    )
+    process_candle_with_notifications(path, "EURUSD", candle, max_holding_bars=1)
+    pending = list_pending_outcome_notifications(path, "EURUSD")
+    assert len(pending) == 1
+    assert "TIME EXIT" in pending[0]["notification_text"]
+    assert "+0.500 R" in pending[0]["notification_text"]
