@@ -108,6 +108,7 @@ def _print_practice_report(paper_db: str) -> None:
         print(f"  Win rate: {win_rate} | Net: {item['net_r']:+.3f} R | "
               f"Average: {average} | Profit factor: {factor_text}")
         print(f"  Started: {item['created_at']} | Expires: {item['expires_at']}")
+    print(f"Pending completion reports: {report['pending_reports']}")
     print("Experimental paper results only; no live orders or profitability guarantee.")
 
 
