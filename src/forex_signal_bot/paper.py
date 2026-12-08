@@ -198,12 +198,12 @@ def daily_realized_result(path: str | Path, *, day: date | None = None) -> Decim
     start_utc = start_local.astimezone(timezone.utc).isoformat()
     end_utc = end_local.astimezone(timezone.utc).isoformat()
     with _connect(path) as db:
-        row = db.execute(
-            "SELECT COALESCE(SUM(CAST(realized_r AS REAL)), 0) "
-            "FROM paper_trades WHERE closed_at >= ? AND closed_at < ?",
+        rows = db.execute(
+            "SELECT realized_r FROM paper_trades "
+            "WHERE closed_at >= ? AND closed_at < ?",
             (start_utc, end_utc),
-        ).fetchone()
-    return D(str(row[0]))
+        ).fetchall()
+    return sum((D(row["realized_r"]) for row in rows), D("0"))
 
 def daily_report(path: str | Path, *, day: date | None = None) -> dict:
     """Summarize paper-trade activity for a Bangladesh-local entry date.
