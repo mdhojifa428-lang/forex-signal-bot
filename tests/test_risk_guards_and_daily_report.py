@@ -35,7 +35,7 @@ def test_daily_telegram_report_sends_once_after_bangladesh_cutoff(tmp_path, monk
     sent = []
     monkeypatch.setattr(monitor, "daily_report", lambda path, day: {
         "day": day.isoformat(), "total": 2, "open": 1, "tp1_reached": 1,
-        "tp2_reached": 0, "tp3_complete": 0, "stopped": 1,
+        "tp2_reached": 0, "tp3_complete": 0, "stopped": 1, "time_exits": 0,
         "pending_notifications": 0, "realized_r": D("-0.333"),
     })
     monkeypatch.setattr(monitor, "send_message",

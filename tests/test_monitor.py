@@ -65,7 +65,7 @@ def test_monitor_passes_selected_timeframe_to_provider_and_strategy(tmp_path, mo
                         lambda symbol, **kwargs: (calls.update(provider=kwargs) or [candle]))
     monkeypatch.setattr(monitor, "generate_signal",
                         lambda *args, **kwargs: calls.update(strategy=kwargs) or None)
-    monkeypatch.setattr(monitor, "process_candle_with_notifications", lambda *args: 0)
+    monkeypatch.setattr(monitor, "process_candle_with_notifications", lambda *args, **kwargs: 0)
     monkeypatch.setattr(monitor, "_send_session_status", lambda **kwargs: None)
 
     monitor.run_monitor(
@@ -99,7 +99,7 @@ def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monke
     monkeypatch.setattr(monitor, "generate_signal", lambda *args, **kwargs: None)
     monkeypatch.setattr(
         monitor, "process_candle_with_notifications",
-        lambda path, symbol, candle: processed.append(candle.opened_at),
+        lambda path, symbol, candle, **kwargs: processed.append(candle.opened_at),
     )
 
     monitor.run_monitor(

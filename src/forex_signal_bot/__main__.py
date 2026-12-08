@@ -42,6 +42,7 @@ def _print_status(paper_db: str, telegram_configured: bool) -> None:
     print(f"Open paper trades: {statuses.get('OPEN', 0)}")
     print(f"TP3 completed: {statuses.get('TP3_COMPLETE', 0)}")
     print(f"Stopped: {statuses.get('STOPPED', 0)}")
+    print(f"Time exits: {statuses.get('TIME_EXIT', 0)}")
     print(f"Pending notifications: {pending}")
     print("Trading mode: signal-only / paper journal; no broker orders")
 
@@ -56,6 +57,7 @@ def _print_daily_report(paper_db: str) -> None:
     print(f"TP2 reached: {report['tp2_reached']}")
     print(f"TP3 completed: {report['tp3_complete']}")
     print(f"Stopped: {report['stopped']}")
+    print(f"Time exits: {report['time_exits']}")
     print(f"Realized result: {report['realized_r']} R")
     print(f"Pending notifications: {report['pending_notifications']}")
     print("Research/paper results only; not live account profit or loss.")
@@ -160,8 +162,9 @@ def main(argv=None):
     try:
         max_daily_loss_r = Decimal(os.getenv("MAX_DAILY_LOSS_R", "3.0"))
         max_concurrent_signals = int(os.getenv("MAX_CONCURRENT_SIGNALS", "3"))
+        max_holding_bars = int(os.getenv("MAX_HOLDING_BARS", "48"))
     except Exception as exc:
-        raise ValueError("MAX_DAILY_LOSS_R and MAX_CONCURRENT_SIGNALS must be valid numbers") from exc
+        raise ValueError("MAX_DAILY_LOSS_R, MAX_CONCURRENT_SIGNALS, and MAX_HOLDING_BARS must be valid numbers") from exc
 
     run_monitor(
         poll_seconds=poll_seconds,
@@ -174,6 +177,7 @@ def main(argv=None):
         max_daily_loss_r=max_daily_loss_r,
         max_concurrent_signals=max_concurrent_signals,
         daily_report_time=os.getenv("DAILY_REPORT_TIME", "21:00"),
+        max_holding_bars=max_holding_bars,
     )
 
 

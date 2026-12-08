@@ -41,6 +41,7 @@ def initialize(path: str | Path) -> None:
                 tp2 TEXT NOT NULL,
                 tp3 TEXT NOT NULL,
                 hit_level INTEGER NOT NULL DEFAULT 0,
+                bars_held INTEGER NOT NULL DEFAULT 0,
                 realized_r TEXT NOT NULL DEFAULT '0',
                 status TEXT NOT NULL DEFAULT 'OPEN',
                 last_candle TEXT,
@@ -52,6 +53,8 @@ def initialize(path: str | Path) -> None:
         # Migrate journals created by earlier releases. Existing historical
         # trades are marked SENT so upgrading never broadcasts old signals.
         columns = {row["name"] for row in db.execute("PRAGMA table_info(paper_trades)")}
+        if "bars_held" not in columns:
+            db.execute("ALTER TABLE paper_trades ADD COLUMN bars_held INTEGER NOT NULL DEFAULT 0")
         if "notification_status" not in columns:
             db.execute(
                 "ALTER TABLE paper_trades ADD COLUMN notification_status "
@@ -108,8 +111,12 @@ def mark_notification_sent(path: str | Path, trade_id: int) -> bool:
         return cursor.rowcount == 1
 
 
-def process_candle(path: str | Path, symbol: str, candle: Candle) -> int:
-    """Update open paper trades for a closed candle; SL wins ambiguous same-bar touches."""
+def process_candle(
+    path: str | Path, symbol: str, candle: Candle, *, max_holding_bars: int = 48
+) -> int:
+    """Update open trades with stop-first ambiguity and a bounded close-price time exit."""
+    if max_holding_bars < 1:
+        raise ValueError("max_holding_bars must be at least 1")
     initialize(path)
     updated = 0
     with _connect(path) as db:
@@ -123,6 +130,7 @@ def process_candle(path: str | Path, symbol: str, candle: Candle) -> int:
                 continue
             buy = row["direction"] == "BUY"
             stop = D(row["stop_loss"])
+            entry = D(row["entry"])
             targets = (D(row["tp1"]), D(row["tp2"]), D(row["tp3"]))
             stop_hit = candle.low <= stop if buy else candle.high >= stop
             target_hit = [
@@ -131,13 +139,12 @@ def process_candle(path: str | Path, symbol: str, candle: Candle) -> int:
             ]
             level = int(row["hit_level"])
             realized = D(row["realized_r"])
+            bars_held = int(row["bars_held"]) + 1
             status = "OPEN"
 
-            # A candle touching stop and any not-yet-counted target is ambiguous;
-            # conservatively assume the stop happened first.
+            # If stop and a remaining target are touched in one bar, assume stop first.
             if stop_hit:
-                remaining = 3 - level
-                realized -= D(remaining) / D(3)
+                realized -= D(3 - level) / D(3)
                 status = "STOPPED"
             else:
                 while level < 3 and target_hit[level]:
@@ -146,11 +153,19 @@ def process_candle(path: str | Path, symbol: str, candle: Candle) -> int:
                 if level == 3:
                     status = "TP3_COMPLETE"
 
+            if status == "OPEN" and bars_held >= max_holding_bars:
+                risk = abs(entry - stop)
+                remaining = 3 - level
+                if remaining:
+                    close_r = (candle.close - entry) / risk if buy else (entry - candle.close) / risk
+                    realized += close_r * D(remaining) / D(3)
+                status = "TIME_EXIT"
+
             db.execute("""
                 UPDATE paper_trades
-                SET hit_level=?, realized_r=?, status=?, last_candle=?
+                SET hit_level=?, bars_held=?, realized_r=?, status=?, last_candle=?
                 WHERE id=?
-            """, (level, str(realized), status, stamp, row["id"]))
+            """, (level, bars_held, str(realized), status, stamp, row["id"]))
             updated += 1
     return updated
 
@@ -194,6 +209,7 @@ def daily_report(path: str | Path, *, day: date | None = None) -> dict:
         "open": statuses.get("OPEN", 0),
         "tp3_complete": statuses.get("TP3_COMPLETE", 0),
         "stopped": statuses.get("STOPPED", 0),
+        "time_exits": statuses.get("TIME_EXIT", 0),
         "tp1_reached": tp1_reached,
         "tp2_reached": tp2_reached,
         "pending_notifications": pending,
@@ -201,11 +217,11 @@ def daily_report(path: str | Path, *, day: date | None = None) -> dict:
     }
 
 
-def process_candle_with_notifications(path: str | Path, symbol: str, candle: Candle) -> int:
+def process_candle_with_notifications(path: str | Path, symbol: str, candle: Candle, *, max_holding_bars: int = 48) -> int:
     """Process a candle and queue Telegram alerts for new TP/SL outcomes."""
     before = {trade["id"]: trade for trade in list_trades(path, status="OPEN")
               if trade["symbol"] == symbol.upper()}
-    updated = process_candle(path, symbol, candle)
+    updated = process_candle(path, symbol, candle, max_holding_bars=max_holding_bars)
     after = {trade["id"]: trade for trade in list_trades(path)}
     with _connect(path) as db:
         for trade_id, previous in before.items():
@@ -237,6 +253,18 @@ def process_candle_with_notifications(path: str | Path, symbol: str, candle: Can
                     "INSERT OR IGNORE INTO outcome_notifications "
                     "(event_key,symbol,notification_text) VALUES (?,?,?)",
                     (f"{trade_id}:STOPPED", symbol.upper(), text),
+                )
+            elif previous["status"] == "OPEN" and current["status"] == "TIME_EXIT":
+                result = D(current["realized_r"])
+                text = (
+                    f"TIME EXIT — {symbol.upper()} {current['direction']}\n"
+                    f"Maximum holding period reached. Close-price paper result: {result:+.3f} R\n"
+                    "Paper-trading estimate only; not live account P/L."
+                )
+                db.execute(
+                    "INSERT OR IGNORE INTO outcome_notifications "
+                    "(event_key,symbol,notification_text) VALUES (?,?,?)",
+                    (f"{trade_id}:TIME_EXIT", symbol.upper(), text),
                 )
             elif previous["status"] == "OPEN" and current["status"] == "TP3_COMPLETE":
                 result = D(current["realized_r"])
@@ -281,7 +309,7 @@ def performance_report(path: str | Path) -> dict:
     with _connect(path) as db:
         rows = db.execute(
             "SELECT symbol, realized_r, created_at, id FROM paper_trades "
-            "WHERE status IN ('STOPPED', 'TP3_COMPLETE') ORDER BY created_at, id"
+            "WHERE status IN ('STOPPED', 'TP3_COMPLETE', 'TIME_EXIT') ORDER BY created_at, id"
         ).fetchall()
 
     def summarize(items: list[dict]) -> dict:
