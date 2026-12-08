@@ -46,6 +46,7 @@ def initialize(path: str | Path) -> None:
                 realized_r TEXT NOT NULL DEFAULT '0',
                 status TEXT NOT NULL DEFAULT 'OPEN',
                 last_candle TEXT,
+                closed_at TEXT,
                 created_at TEXT NOT NULL,
                 notification_status TEXT NOT NULL DEFAULT 'PENDING',
                 notification_text TEXT NOT NULL DEFAULT ''
@@ -56,6 +57,8 @@ def initialize(path: str | Path) -> None:
         columns = {row["name"] for row in db.execute("PRAGMA table_info(paper_trades)")}
         if "bars_held" not in columns:
             db.execute("ALTER TABLE paper_trades ADD COLUMN bars_held INTEGER NOT NULL DEFAULT 0")
+        if "closed_at" not in columns:
+            db.execute("ALTER TABLE paper_trades ADD COLUMN closed_at TEXT")
         if "notification_status" not in columns:
             db.execute(
                 "ALTER TABLE paper_trades ADD COLUMN notification_status "
@@ -164,9 +167,10 @@ def process_candle(
 
             db.execute("""
                 UPDATE paper_trades
-                SET hit_level=?, bars_held=?, realized_r=?, status=?, last_candle=?
+                SET hit_level=?, bars_held=?, realized_r=?, status=?, last_candle=?,
+                    closed_at=CASE WHEN ? != 'OPEN' THEN ? ELSE closed_at END
                 WHERE id=?
-            """, (level, bars_held, str(realized), status, stamp, row["id"]))
+            """, (level, bars_held, str(realized), status, stamp, status, stamp, row["id"]))
             updated += 1
     return updated
 
@@ -182,6 +186,24 @@ def list_trades(path: str | Path, *, status: str | None = None) -> list[dict]:
             rows = db.execute("SELECT * FROM paper_trades ORDER BY id DESC").fetchall()
         return [dict(row) for row in rows]
 
+
+
+def daily_realized_result(path: str | Path, *, day: date | None = None) -> Decimal:
+    """Sum R for trades closed during one Bangladesh-local calendar day."""
+    initialize(path)
+    bdt = ZoneInfo("Asia/Dhaka")
+    report_day = day or datetime.now(bdt).date()
+    start_local = datetime.combine(report_day, time.min, tzinfo=bdt)
+    end_local = start_local + timedelta(days=1)
+    start_utc = start_local.astimezone(timezone.utc).isoformat()
+    end_utc = end_local.astimezone(timezone.utc).isoformat()
+    with _connect(path) as db:
+        row = db.execute(
+            "SELECT COALESCE(SUM(CAST(realized_r AS REAL)), 0) "
+            "FROM paper_trades WHERE closed_at >= ? AND closed_at < ?",
+            (start_utc, end_utc),
+        ).fetchone()
+    return D(str(row[0]))
 
 def daily_report(path: str | Path, *, day: date | None = None) -> dict:
     """Summarize paper-trade activity for a Bangladesh-local entry date.
