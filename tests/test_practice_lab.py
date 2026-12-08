@@ -29,8 +29,8 @@ def make_candles(now):
 def make_daily_history(now):
     rows = []
     price = D("1.0800")
-    start = now - timedelta(days=400)
-    for index in range(400):
+    start = now - timedelta(days=740)
+    for index in range(740):
         # Deterministic, valid daily OHLC series with changing volatility.
         step = D("0.00025") if (index // 45) % 2 == 0 else D("-0.00012")
         previous = price
