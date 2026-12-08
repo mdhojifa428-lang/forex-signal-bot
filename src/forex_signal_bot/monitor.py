@@ -102,8 +102,8 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 now = datetime.now(timezone.utc)
                 group = market_group(symbol)
                 is_open = market_is_open(symbol, now)
-                changed = _status_changed(paper_db_path, group, is_open)
                 if not is_open:
+                    changed = _status_changed(paper_db_path, group, False)
                     if changed:
                         _send_session_status(
                             is_open=False, group=group, telegram_token=telegram_token,
@@ -119,12 +119,11 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 candles = fetch_candles(symbol, interval=timeframe)
                 if not candles:
                     log.warning("%s: provider returned no candles", symbol)
-                    if changed:
-                        _send_session_status(
-                            is_open=True, group=group, latest_candle=None,
-                            telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                        )
                     continue
+
+                # Record OPEN only after a successful data fetch, so a temporary
+                # provider outage cannot consume the transition notification.
+                changed = _status_changed(paper_db_path, group, True)
                 if changed:
                     _send_session_status(
                         is_open=True, group=group, latest_candle=candles[-1],
