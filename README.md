@@ -10,6 +10,8 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 - Rule-alignment score (not a probability).
 - Weekly market-session guard: suppresses new signals while the regular FX or Gold Futures session is closed; sends Telegram MARKET OPEN/CLOSED notices when the observed session state changes.
 - Stale-data guard: suppresses signals when the latest completed candle is too old; an open-market status notice includes the latest completed candle timestamp.
+- Paper risk guards: stop publishing new signals when the daily realized paper result reaches the configured loss limit or the maximum number of concurrent open paper signals is reached.
+- Scheduled Telegram daily paper report, sent once per Bangladesh calendar day at or after the configured local time (default 21:00).
 - Optional Telegram publishing and periodic polling (default 300 seconds). Failed alert deliveries remain queued in SQLite and are retried on the next scan; an ambiguous network timeout can still cause a duplicate delivery.
 - SQLite paper journal: deduplicates signals and tracks three partial targets or stop-loss outcomes. Ambiguous same-candle stop/target touches are treated conservatively as stop-first.
 - Broker-agnostic position-size calculator derives units from account equity, a user-supplied risk percentage, stop distance, contract value, unit step, and optional maximum units; it does not guess broker specifications.
@@ -22,6 +24,14 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 FX weekly sessions are estimated as Sunday 17:00 through Friday 17:00 in America/New_York. Yahoo Gold Futures (`GC=F`) is treated as a Globex-style session with a daily 17:00–18:00 New York maintenance break and a Sunday 18:00 opening. Daylight-saving changes are handled by the IANA time-zone database.
 
 This is a regular weekly schedule estimate, not a holiday calendar or broker status feed. Exchange holidays, early closes, emergency closures, broker-specific trading hours, and symbol-specific liquidity restrictions may differ. Yahoo may also be delayed, unavailable, or rate-limited. A MARKET OPEN notice means only that the estimated weekly session is open; it does not prove that executable broker quotes are available. Always verify the broker's live market status and quote.
+
+## Paper risk guards and daily report
+
+The default `MAX_DAILY_LOSS_R=3.0` blocks new paper signals once the day's realized paper-journal result is at or below -3R. The default `MAX_CONCURRENT_SIGNALS=3` blocks additional signals while three paper trades remain open across the whole watchlist. These are configurable software guardrails, not risk recommendations.
+
+The daily-loss guard uses realized paper-journal R for signals created on the current UTC date. It does not calculate floating/unrealized loss on open paper trades, and R is not account-currency profit or loss. These controls do not protect a real trading account because the bot does not connect to a broker or place orders.
+
+The daily Telegram report is sent once per Bangladesh calendar day at or after `DAILY_REPORT_TIME=21:00`. The monitor must be running; if it is stopped at the scheduled time, the report is sent when it next runs after that time. Report content is paper-journal statistics only.
 
 ## Position sizing calculator
 
@@ -82,7 +92,7 @@ python -m forex_signal_bot --research EURUSD
 
 The report groups trades by their UTC signal-creation date and counts trades that have reached TP1 and TP2 (including trades later stopped or completed). Realized R is a paper-journal measure, not account-currency profit/loss.
 
-The monitor prints signals when Telegram credentials are absent. Set `POLL_INTERVAL_SECONDS` to at least 60; default is 300. Set `PAPER_DB_PATH` to change the journal location. Optionally set `WATCHLIST_SYMBOLS` in `.env` to a comma-separated subset, for example `EURUSD,GBPUSD,GOLD_FUTURES`; leave it blank to scan the full default watchlist. Unsupported symbols are rejected rather than silently ignored. The monitor defaults to 5-minute candles. Set `SIGNAL_TIMEFRAME=15m` in `.env` to use 15-minute candles instead; supported values are `5m` and `15m`. The selected timeframe appears on each Telegram signal card. New alerts are labeled NEW; the existing paper journal sends separate TP/SL outcome alerts as candles progress. Because the Yahoo adapter supplies indicative OHLC bars rather than broker quotes, the bot does not claim to reliably label a signal as moved-away or cancelled in real time. This is periodic polling, not tick-by-tick monitoring. Stop with Ctrl+C.
+The monitor prints signals when Telegram credentials are absent. Set `POLL_INTERVAL_SECONDS` to at least 60; default is 300. Set `PAPER_DB_PATH` to change the journal location. Optionally set `WATCHLIST_SYMBOLS` in `.env` to a comma-separated subset, for example `EURUSD,GBPUSD,GOLD_FUTURES`; leave it blank to scan the full default watchlist. Unsupported symbols are rejected rather than silently ignored. The monitor defaults to 5-minute candles. Set `SIGNAL_TIMEFRAME=15m` in `.env` to use 15-minute candles instead; supported values are `5m` and `15m`. Set `MAX_DAILY_LOSS_R` and `MAX_CONCURRENT_SIGNALS` to adjust paper signal guardrails. Set `DAILY_REPORT_TIME` to change the Bangladesh-time daily Telegram report schedule. The selected timeframe appears on each Telegram signal card. New alerts are labeled NEW; the existing paper journal sends separate TP/SL outcome alerts as candles progress. Because the Yahoo adapter supplies indicative OHLC bars rather than broker quotes, the bot does not claim to reliably label a signal as moved-away or cancelled in real time. This is periodic polling, not tick-by-tick monitoring. Stop with Ctrl+C.
 
 ## Termux quick start
 

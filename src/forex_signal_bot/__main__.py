@@ -2,6 +2,7 @@
 import argparse
 import logging
 import os
+from decimal import Decimal
 from pathlib import Path
 
 from .monitor import run_monitor
@@ -126,6 +127,12 @@ def main(argv=None):
         _print_daily_report(paper_db)
         return
 
+    try:
+        max_daily_loss_r = Decimal(os.getenv("MAX_DAILY_LOSS_R", "3.0"))
+        max_concurrent_signals = int(os.getenv("MAX_CONCURRENT_SIGNALS", "3"))
+    except Exception as exc:
+        raise ValueError("MAX_DAILY_LOSS_R and MAX_CONCURRENT_SIGNALS must be valid numbers") from exc
+
     run_monitor(
         poll_seconds=poll_seconds,
         telegram_token=token,
@@ -134,6 +141,9 @@ def main(argv=None):
         symbols=_watchlist_from_env(),
         once=args.once,
         timeframe=_timeframe_from_env(),
+        max_daily_loss_r=max_daily_loss_r,
+        max_concurrent_signals=max_concurrent_signals,
+        daily_report_time=os.getenv("DAILY_REPORT_TIME", "21:00"),
     )
 
 
