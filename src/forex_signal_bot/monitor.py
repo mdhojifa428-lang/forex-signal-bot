@@ -17,7 +17,7 @@ from .paper import (
 )
 from .providers.yahoo_chart import fetch_candles
 from .quality import QualityConfig, check_candles
-from .practice_lab import process_practice_lab
+from .practice_lab import (\n    list_pending_practice_reports, mark_practice_report_sent, process_practice_lab,\n)
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
@@ -229,13 +229,14 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 # AI-02 proposes bounded research variants; AI-01 paper-tests
                 # them in a separate journal for 14 calendar days.
                 try:
-                    for practice_message in process_practice_lab(
-                        paper_db_path, symbol, timeframe, candles
-                    ):
+                    process_practice_lab(paper_db_path, symbol, timeframe, candles)
+                    for item in list_pending_practice_reports(paper_db_path, symbol):
                         if telegram_token and telegram_chat_id:
-                            send_message(telegram_token, telegram_chat_id, practice_message)
+                            send_message(telegram_token, telegram_chat_id, item["notification_text"])
                         else:
-                            print(practice_message, flush=True)
+                            print(item["notification_text"], flush=True)
+                        # Mark sent only after Telegram accepted the request (or stdout print).
+                        mark_practice_report_sent(paper_db_path, item["id"])
                 except Exception as exc:
                     # Experimental research must never disable the primary signal engine.
                     log.warning("%s: Practice Strategy lab failed (%s)", symbol, type(exc).__name__)
