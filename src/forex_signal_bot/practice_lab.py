@@ -356,7 +356,10 @@ def practice_report(path: str | Path) -> dict:
                     D("Infinity") if gross_profit else None
                 ),
             })
-        return {"candidates": output}
+        pending = db.execute(
+            "SELECT COUNT(*) FROM practice_reports WHERE status='PENDING'"
+        ).fetchone()[0]
+        return {"candidates": output, "pending_reports": pending}
 
 
 
