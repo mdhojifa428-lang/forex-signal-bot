@@ -112,6 +112,18 @@ bash run-termux.sh
 
 The launcher creates `.venv` if needed, installs the local project, checks that both Telegram settings are present without displaying them, and starts periodic signal monitoring. Stop it with Ctrl+C. The launcher does not place broker orders.
 
+## AI-01 / AI-02 Practice Strategy lab
+
+The monitor runs a separate, experimental research loop. AI-02 is a deterministic candidate proposer that compares bounded breakout-window variants using market-regime context; AI-01 evaluates each candidate in an isolated forward-only paper journal. New candidates are visibly labelled **Practice Strategy**, run for 14 calendar days, and produce a Telegram completion report. Trials with fewer than 30 closed trades are marked insufficient sample. Candidates are never automatically promoted and no broker orders are placed.
+
+Inspect the current and completed experiments with:
+
+```sh
+python -m forex_signal_bot --practice-report
+```
+
+See [docs/AI_PRACTICE_LAB.md](docs/AI_PRACTICE_LAB.md) for the workflow and limitations.
+
 ## Forward paper testing
 
 See [docs/FORWARD_PAPER_TESTING.md](docs/FORWARD_PAPER_TESTING.md) for a practical validation checklist and minimum review criteria before considering any real-money use.
