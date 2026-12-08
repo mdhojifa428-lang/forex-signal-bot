@@ -84,6 +84,14 @@ View today's UTC paper-trade summary, including TP1/TP2 progress, realized R, an
 python -m forex_signal_bot --report
 ```
 
+View completed-trade performance overall and by symbol (closed-trade win rate, net/average R, profit factor, and maximum closed-trade drawdown) without contacting a market-data provider:
+
+```bash
+python -m forex_signal_bot --performance
+```
+
+The performance report excludes open trades from win rate and profit factor. It uses the paper journal's simplified R outcomes and is meaningful only after enough completed forward-paper trades; a small sample is not evidence of a durable edge.
+
 View market data quality and regime context for a supported symbol (this contacts Yahoo's unofficial chart endpoint):
 
 ```bash
@@ -103,6 +111,10 @@ bash run-termux.sh
 ```
 
 The launcher creates `.venv` if needed, installs the local project, checks that both Telegram settings are present without displaying them, and starts periodic signal monitoring. Stop it with Ctrl+C. The launcher does not place broker orders.
+
+## Forward paper testing
+
+See [docs/FORWARD_PAPER_TESTING.md](docs/FORWARD_PAPER_TESTING.md) for a practical validation checklist and minimum review criteria before considering any real-money use.
 
 ## Safety and development status
 The bot does not execute trades. Validate every market-data feed and signal against the intended broker before considering any use. A green CI run confirms code tests only; it is not a performance validation.

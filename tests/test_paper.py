@@ -186,3 +186,51 @@ def test_signal_candle_is_not_replayed_into_new_paper_trade(tmp_path):
     assert process_candle(path, "EURUSD", later) == 1
     trade = list_trades(path)[0]
     assert trade["hit_level"] == 1
+
+
+
+def test_performance_report_uses_only_closed_trades_and_groups_by_symbol(tmp_path):
+    from dataclasses import replace
+    from datetime import timedelta
+    from forex_signal_bot.paper import performance_report
+
+    path = tmp_path / "paper.sqlite"
+    first = signal()
+    second_time = first.candle_time + timedelta(days=1)
+    second = replace(first, symbol="GBPUSD", generated_at=second_time, candle_time=second_time)
+    assert register_signal(path, first)
+    assert register_signal(path, second)
+
+    # EURUSD reaches all three targets for +2R.
+    process_candle(path, "EURUSD", Candle(
+        opened_at=first.candle_time + timedelta(minutes=5),
+        open=D("1.1"), high=D("1.14"), low=D("1.10"), close=D("1.13"),
+    ))
+    # GBPUSD hits its stop for -1R.
+    process_candle(path, "GBPUSD", Candle(
+        opened_at=second.candle_time + timedelta(minutes=5),
+        open=D("1.1"), high=D("1.11"), low=D("1.08"), close=D("1.09"),
+    ))
+
+    report = performance_report(path)
+    overall = report["overall"]
+    assert overall["closed"] == 2
+    assert overall["wins"] == 1
+    assert overall["losses"] == 1
+    assert overall["win_rate_pct"] == D("50")
+    assert overall["net_r"] == D("1")
+    assert overall["profit_factor"] == D("2")
+    assert overall["max_drawdown_r"] == D("1")
+    assert report["by_symbol"]["EURUSD"]["net_r"] == D("2")
+    assert report["by_symbol"]["GBPUSD"]["net_r"] == D("-1")
+    assert report["open"] == 0
+
+
+def test_performance_report_returns_empty_metrics_without_completed_trades(tmp_path):
+    from forex_signal_bot.paper import performance_report
+
+    report = performance_report(tmp_path / "empty.sqlite")
+    assert report["overall"]["closed"] == 0
+    assert report["overall"]["win_rate_pct"] is None
+    assert report["overall"]["profit_factor"] is None
+    assert report["by_symbol"] == {}
