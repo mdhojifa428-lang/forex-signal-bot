@@ -102,10 +102,11 @@ def main(argv=None):
     paper_db = os.getenv("PAPER_DB_PATH", "data/paper_trades.sqlite3")
 
     if args.research:
-        candles = fetch_candles(args.research)
+        timeframe = _timeframe_from_env()
+        candles = fetch_candles(args.research, interval=timeframe)
         snapshot = analyze_market(candles)
         diagnostics = diagnose_candles(candles)
-        print(f"Research snapshot: {args.research.upper()}")
+        print(f"Research snapshot: {args.research.upper()} ({timeframe})")
         print(f"Completed candles: {diagnostics.candle_count}")
         print(f"Median candle interval: {diagnostics.median_interval_seconds} seconds")
         print(f"Irregular intervals: {diagnostics.irregular_intervals}")

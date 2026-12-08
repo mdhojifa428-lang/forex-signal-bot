@@ -101,8 +101,11 @@ def test_research_command_prints_market_context_without_starting_monitor(monkeyp
                               D("0.01"), D("0.9"), D("50"), D("0"),
                               ("EMA separation: 0.00 ATR",))
     diagnostics = DataDiagnostics(60, 300, 0, 300, 0)
+    calls = {}
     monkeypatch.setattr(cli, "_load_dotenv", lambda: None)
-    monkeypatch.setattr(cli, "fetch_candles", lambda symbol: rows)
+    monkeypatch.setenv("SIGNAL_TIMEFRAME", "15m")
+    monkeypatch.setattr(cli, "fetch_candles",
+                        lambda symbol, **kwargs: (calls.update(symbol=symbol, **kwargs) or rows))
     monkeypatch.setattr(cli, "analyze_market", lambda candles: snapshot)
     monkeypatch.setattr(cli, "diagnose_candles", lambda candles: diagnostics)
     monkeypatch.setattr(cli, "run_monitor",
@@ -111,9 +114,11 @@ def test_research_command_prints_market_context_without_starting_monitor(monkeyp
     cli.main(["--research", "EURUSD"])
 
     output = capsys.readouterr().out
+    assert "Research snapshot: EURUSD (15m)" in output
     assert "Market regime: RANGE" in output
     assert "Momentum context: NEUTRAL" in output
     assert "not a buy/sell signal" in output
+    assert calls == {"symbol": "EURUSD", "interval": "15m"}
 
 
 def test_timeframe_env_defaults_to_five_minutes(monkeypatch):
