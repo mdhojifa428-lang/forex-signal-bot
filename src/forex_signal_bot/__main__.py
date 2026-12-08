@@ -9,6 +9,7 @@ from .monitor import run_monitor
 from .providers.yahoo_chart import fetch_candles
 from .research import analyze_market, diagnose_candles
 from .paper import daily_report, list_trades, performance_report
+from .practice_lab import practice_report
 from .strategy import SUPPORTED_TIMEFRAMES
 from .symbols import DEFAULT_SYMBOLS
 
@@ -88,6 +89,20 @@ def _print_performance_report(paper_db: str) -> None:
     print("Open trades are excluded from win rate and profit factor.")
     print("Research/paper journal only; not live account profit or loss.")
 
+def _print_practice_report(paper_db: str) -> None:
+    report = practice_report(paper_db)
+    print("AI-02 / AI-01 — 14-day Practice Strategy report")
+    if not report["candidates"]:
+        print("No Practice Strategy candidates yet.")
+        return
+    for item in report["candidates"]:
+        print(f"{item['label']} | {item['symbol']} {item['timeframe']} | {item['status']}")
+        print(f"  Trades: {item['trades']} | Closed: {item['closed']} | "
+              f"Open: {item['open']} | Net: {item['net_r']:+.3f} R")
+        print(f"  Started: {item['created_at']} | Expires: {item['expires_at']}")
+    print("Experimental paper results only; no live orders or profitability guarantee.")
+
+
 def _watchlist_from_env() -> tuple[str, ...]:
     raw = os.getenv("WATCHLIST_SYMBOLS", "").strip()
     if not raw:
@@ -118,6 +133,8 @@ def main(argv=None):
                       help="show today's Bangladesh-time paper-trade report without market requests")
     mode.add_argument("--performance", action="store_true",
                       help="show completed paper-trade performance overall and by symbol")
+    mode.add_argument("--practice-report", action="store_true",
+                      help="show AI-02 candidate strategies and 14-day AI-01 paper results")
     mode.add_argument("--status", action="store_true",
                       help="show local paper-trading and notification status without market requests")
     mode.add_argument("--research", metavar="SYMBOL",
@@ -157,6 +174,9 @@ def main(argv=None):
         return
     if args.performance:
         _print_performance_report(paper_db)
+        return
+    if args.practice_report:
+        _print_practice_report(paper_db)
         return
 
     try:
