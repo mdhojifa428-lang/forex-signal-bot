@@ -8,12 +8,20 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 - Experimental Yahoo Finance chart adapter for indicative OHLC candles (not broker Bid/Ask). The newest returned bar is conservatively discarded because it may still be forming.
 - Candle quality and freshness checks, EMA 20/50 trend filter, 20-candle breakout, and ATR-based Entry/SL/TP1–TP3 levels.
 - Rule-alignment score (not a probability).
+- Weekly market-session guard: suppresses new signals while the regular FX or Gold Futures session is closed; sends Telegram MARKET OPEN/CLOSED notices when the observed session state changes.
+- Stale-data guard: suppresses signals when the latest completed candle is too old; an open-market status notice includes the latest completed candle timestamp.
 - Optional Telegram publishing and periodic polling (default 300 seconds). Failed alert deliveries remain queued in SQLite and are retried on the next scan; an ambiguous network timeout can still cause a duplicate delivery.
 - SQLite paper journal: deduplicates signals and tracks three partial targets or stop-loss outcomes. Ambiguous same-candle stop/target touches are treated conservatively as stop-first.
 - Broker-agnostic position-size calculator derives units from account equity, a user-supplied risk percentage, stop distance, contract value, unit step, and optional maximum units; it does not guess broker specifications.
 - Research backtester enters on the next candle, scales out one-third at TP1/TP2/TP3, resolves same-bar stop/target ambiguity as stop-first, and models configurable full spread and per-side slippage in price units.
 - Market research diagnostics: trend/range regime, RSI/ATR context, candle cadence checks, chronological walk-forward folds, and conservative triple-barrier labels.
 - GitHub Actions test matrix for Python 3.11–3.14.
+
+## Market session and data limitations
+
+FX weekly sessions are estimated as Sunday 17:00 through Friday 17:00 in America/New_York. Yahoo Gold Futures (`GC=F`) is treated as a Globex-style session with a daily 17:00–18:00 New York maintenance break and a Sunday 18:00 opening. Daylight-saving changes are handled by the IANA time-zone database.
+
+This is a regular weekly schedule estimate, not a holiday calendar or broker status feed. Exchange holidays, early closes, emergency closures, broker-specific trading hours, and symbol-specific liquidity restrictions may differ. Yahoo may also be delayed, unavailable, or rate-limited. A MARKET OPEN notice means only that the estimated weekly session is open; it does not prove that executable broker quotes are available. Always verify the broker's live market status and quote.
 
 ## Position sizing calculator
 
@@ -60,16 +68,16 @@ View the local paper journal and pending notification count without contacting a
 python -m forex_signal_bot --status
 ```
 
+View today's UTC paper-trade summary, including TP1/TP2 progress, realized R, and pending alerts, without contacting a market-data provider:
+
+```bash
+python -m forex_signal_bot --report
+```
+
 View market data quality and regime context for a supported symbol (this contacts Yahoo's unofficial chart endpoint):
 
 ```bash
 python -m forex_signal_bot --research EURUSD
-```
-
-View today’s UTC paper-trade summary, including TP1/TP2 progress, realized R, and pending alerts, without contacting a market-data provider:
-
-```bash
-python -m forex_signal_bot --report
 ```
 
 The report groups trades by their UTC signal-creation date and counts trades that have reached TP1 and TP2 (including trades later stopped or completed). Realized R is a paper-journal measure, not account-currency profit/loss.
