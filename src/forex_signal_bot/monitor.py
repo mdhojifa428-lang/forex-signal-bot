@@ -4,15 +4,16 @@ from __future__ import annotations
 import logging
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, time as clock_time, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 
 from .formatting import format_signal
 from .market_hours import market_group, market_is_open
 from .paper import (
-    list_pending_notifications, mark_notification_sent,
-    process_candle_with_notifications, list_pending_outcome_notifications,
-    mark_outcome_notification_sent, register_signal,
+    daily_report, list_pending_notifications, list_pending_outcome_notifications,
+    list_trades, mark_notification_sent, mark_outcome_notification_sent,
+    process_candle_with_notifications, register_signal,
 )
 from .providers.yahoo_chart import fetch_candles
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
@@ -20,6 +21,7 @@ from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
 
 log = logging.getLogger(__name__)
+BDT = timezone(timedelta(hours=6), name="BDT")
 
 
 def _deliver_pending(*, db_path: str, symbol: str,
@@ -84,14 +86,87 @@ def _send_session_status(*, is_open: bool, group: str, latest_candle=None,
         print(message, flush=True)
 
 
+def _risk_guard_reason(db_path: str, *, max_daily_loss_r: Decimal,
+                       max_concurrent_signals: int) -> str | None:
+    """Block new paper alerts after realized daily loss or open-signal cap."""
+    report = daily_report(db_path)
+    realized = Decimal(str(report["realized_r"]))
+    if realized <= -max_daily_loss_r:
+        return f"daily realized result {realized:+.3f}R reached loss limit -{max_daily_loss_r}R"
+    open_count = len(list_trades(db_path, status="OPEN"))
+    if open_count >= max_concurrent_signals:
+        return f"open paper signals {open_count} reached concurrent limit {max_concurrent_signals}"
+    return None
+
+
+def _maybe_send_daily_report(*, db_path: str, telegram_token: str,
+                             telegram_chat_id: str, report_time: str = "21:00",
+                             now: datetime | None = None) -> bool:
+    """Send one durable daily paper summary at/after the configured Bangladesh time."""
+    try:
+        hour_text, minute_text = report_time.split(":", 1)
+        cutoff = clock_time(int(hour_text), int(minute_text))
+        if not (0 <= cutoff.hour <= 23 and 0 <= cutoff.minute <= 59):
+            raise ValueError
+    except (ValueError, TypeError):
+        raise ValueError("DAILY_REPORT_TIME must use HH:MM (24-hour) format")
+
+    local_now = (now or datetime.now(timezone.utc)).astimezone(BDT)
+    if local_now.time().replace(tzinfo=None) < cutoff:
+        return False
+    report_day = local_now.date().isoformat()
+
+    with sqlite3.connect(db_path) as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS daily_reports (
+                report_day TEXT PRIMARY KEY,
+                sent_at TEXT NOT NULL
+            )
+        """)
+        if db.execute(
+            "SELECT 1 FROM daily_reports WHERE report_day=?", (report_day,)
+        ).fetchone():
+            return False
+
+    report = daily_report(db_path, day=local_now.date())
+    message = (
+        f"DAILY PAPER REPORT — {report['day']} (Bangladesh time)\n"
+        f"Signals: {report['total']} | Open: {report['open']}\n"
+        f"TP1: {report['tp1_reached']} | TP2: {report['tp2_reached']} | "
+        f"TP3 complete: {report['tp3_complete']}\n"
+        f"Stopped: {report['stopped']}\n"
+        f"Realized result: {Decimal(str(report['realized_r'])):+.3f} R\n"
+        f"Pending alerts: {report['pending_notifications']}\n"
+        "Paper/research estimate only; not live account profit or loss."
+    )
+    if telegram_token and telegram_chat_id:
+        send_message(telegram_token, telegram_chat_id, message)
+    else:
+        print(message, flush=True)
+
+    with sqlite3.connect(db_path) as db:
+        db.execute(
+            "INSERT OR IGNORE INTO daily_reports(report_day,sent_at) VALUES(?,?)",
+            (report_day, datetime.now(timezone.utc).isoformat()),
+        )
+    return True
+
+
 def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 telegram_token: str = "", telegram_chat_id: str = "",
                 paper_db_path: str = "data/paper_trades.sqlite3",
-                once: bool = False, timeframe: str = "5m") -> None:
+                once: bool = False, timeframe: str = "5m",
+                max_daily_loss_r: Decimal = Decimal("3.0"),
+                max_concurrent_signals: int = 3,
+                daily_report_time: str = "21:00") -> None:
     if poll_seconds < 60:
         raise ValueError("poll interval must be at least 60 seconds")
     if timeframe not in SUPPORTED_TIMEFRAMES:
         raise ValueError(f"timeframe must be one of: {', '.join(SUPPORTED_TIMEFRAMES)}")
+    if max_daily_loss_r <= 0:
+        raise ValueError("max_daily_loss_r must be positive")
+    if max_concurrent_signals < 1:
+        raise ValueError("max_concurrent_signals must be at least 1")
     Path(paper_db_path).parent.mkdir(parents=True, exist_ok=True)
     while True:
         for symbol in symbols:
@@ -117,8 +192,6 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                     log.warning("%s: provider returned no candles", symbol)
                     continue
 
-                # Only record OPEN after a successful fetch. A temporary provider
-                # outage must not consume the transition notification.
                 changed = _status_changed(paper_db_path, group, True)
                 if changed:
                     _send_session_status(
@@ -146,6 +219,13 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                     max_candle_age_seconds=max_age,
                 )
                 if signal is not None:
+                    blocked = _risk_guard_reason(
+                        paper_db_path, max_daily_loss_r=max_daily_loss_r,
+                        max_concurrent_signals=max_concurrent_signals,
+                    )
+                    if blocked:
+                        log.warning("%s: candidate signal suppressed by risk guard: %s", symbol, blocked)
+                        continue
                     message = format_signal(signal)
                     if register_signal(paper_db_path, signal, notification_text=message):
                         log.info("New paper signal: %s %s %s", signal.symbol, signal.direction, timeframe)
@@ -159,6 +239,15 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                     log.info("%s: no signal (strategy conditions not met)", symbol)
             except Exception as exc:
                 log.warning("%s: scan/notification failed (%s)", symbol, type(exc).__name__)
+
+        try:
+            _maybe_send_daily_report(
+                db_path=paper_db_path, telegram_token=telegram_token,
+                telegram_chat_id=telegram_chat_id, report_time=daily_report_time,
+            )
+        except Exception as exc:
+            log.warning("daily report delivery failed (%s)", type(exc).__name__)
+
         if once:
             return
         time.sleep(poll_seconds)
