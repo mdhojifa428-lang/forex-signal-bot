@@ -135,6 +135,27 @@ def test_daily_report_summarizes_only_selected_utc_entry_date(tmp_path):
     assert daily_report(path, day=date(2025, 1, 2))["total"] == 0
 
 
+def test_daily_report_supports_bangladesh_calendar_day(tmp_path):
+    from dataclasses import replace
+    from datetime import date, timedelta
+    from forex_signal_bot.monitor import BDT
+    from forex_signal_bot.paper import daily_report
+
+    path = tmp_path / "bdt-day.sqlite"
+    base = signal()
+    before = datetime(2026, 12, 7, 17, 59, tzinfo=timezone.utc)
+    start = datetime(2026, 12, 7, 18, 0, tzinfo=timezone.utc)
+    inside = datetime(2026, 12, 8, 17, 59, tzinfo=timezone.utc)
+    after = datetime(2026, 12, 8, 18, 0, tzinfo=timezone.utc)
+    for stamp in (before, start, inside, after):
+        item = replace(base, generated_at=stamp, candle_time=stamp)
+        assert register_signal(path, item)
+
+    report = daily_report(path, day=date(2026, 12, 8), tz=BDT)
+    assert report["day"] == "2026-12-08"
+    assert report["total"] == 2
+
+
 def test_daily_report_includes_partial_realized_r(tmp_path):
     from datetime import date
     from forex_signal_bot.paper import daily_report
