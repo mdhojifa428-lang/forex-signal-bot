@@ -128,7 +128,7 @@ def _maybe_send_daily_report(*, db_path: str, telegram_token: str,
         ).fetchone():
             return False
 
-    report = daily_report(db_path, day=local_now.date())
+    report = daily_report(db_path, day=local_now.date(), tz=BDT)
     message = (
         f"DAILY PAPER REPORT — {report['day']} (Bangladesh time)\n"
         f"Signals: {report['total']} | Open: {report['open']}\n"
