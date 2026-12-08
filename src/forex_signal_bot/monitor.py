@@ -89,7 +89,7 @@ def _send_session_status(*, is_open: bool, group: str, latest_candle=None,
 def _risk_guard_reason(db_path: str, *, max_daily_loss_r: Decimal,
                        max_concurrent_signals: int) -> str | None:
     """Block new paper alerts after realized daily loss or open-signal cap."""
-    report = daily_report(db_path)
+    report = daily_report(db_path, day=datetime.now(BDT).date())
     realized = Decimal(str(report["realized_r"]))
     if realized <= -max_daily_loss_r:
         return f"daily realized result {realized:+.3f}R reached loss limit -{max_daily_loss_r}R"
