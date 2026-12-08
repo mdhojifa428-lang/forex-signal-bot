@@ -18,7 +18,8 @@ from .paper import (
 from .providers.yahoo_chart import fetch_candles
 from .quality import QualityConfig, check_candles
 from .practice_lab import (
-    list_pending_practice_reports, mark_practice_report_sent, process_practice_lab,
+    list_pending_practice_alerts, list_pending_practice_reports,
+    mark_practice_alert_sent, mark_practice_report_sent, process_practice_lab,
 )
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
 from .symbols import DEFAULT_SYMBOLS
@@ -232,6 +233,12 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 # them in a separate journal for 14 calendar days.
                 try:
                     process_practice_lab(paper_db_path, symbol, timeframe, candles)
+                    for alert in list_pending_practice_alerts(paper_db_path, symbol):
+                        if telegram_token and telegram_chat_id:
+                            send_message(telegram_token, telegram_chat_id, alert["notification_text"])
+                        else:
+                            print(alert["notification_text"], flush=True)
+                        mark_practice_alert_sent(paper_db_path, alert["id"])
                     for item in list_pending_practice_reports(paper_db_path, symbol):
                         if telegram_token and telegram_chat_id:
                             send_message(telegram_token, telegram_chat_id, item["notification_text"])
