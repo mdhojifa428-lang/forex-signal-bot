@@ -21,6 +21,10 @@ def test_gold_futures_daily_maintenance_and_weekend():
     assert market_is_open("GOLD_FUTURES", at(2026, 12, 8, 23, 0))
     assert not market_is_open("GOLD_FUTURES", at(2026, 12, 6, 22, 59))
     assert market_is_open("GOLD_FUTURES", at(2026, 12, 6, 23, 0))
+    # Friday closes at 17:00 New York and stays closed for the weekend.
+    assert market_is_open("GOLD_FUTURES", at(2026, 12, 11, 21, 59))
+    assert not market_is_open("GOLD_FUTURES", at(2026, 12, 11, 22, 0))
+    assert not market_is_open("GOLD_FUTURES", at(2026, 12, 12, 12, 0))
 
 
 def test_market_helpers_validate_inputs():
