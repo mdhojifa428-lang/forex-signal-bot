@@ -143,8 +143,17 @@ def process_candle(
             status = "OPEN"
 
             # If stop and a remaining target are touched in one bar, assume stop first.
+            # A gap through the stop is filled at the first available bar open,
+            # matching the conservative gap handling used by the research backtester.
             if stop_hit:
-                realized -= D(3 - level) / D(3)
+                risk_distance = abs(entry - stop)
+                direction_sign = D("1") if buy else D("-1")
+                if buy:
+                    fill = min(stop, candle.open)
+                else:
+                    fill = max(stop, candle.open)
+                remaining_fraction = D(3 - level) / D(3)
+                realized += remaining_fraction * direction_sign * (fill - entry) / risk_distance
                 status = "STOPPED"
             else:
                 while level < 3 and target_hit[level]:
