@@ -16,6 +16,7 @@ from .paper import (
     process_candle_with_notifications, register_signal,
 )
 from .providers.yahoo_chart import fetch_candles
+from .quality import QualityConfig, check_candles
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
@@ -193,6 +194,12 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 candles = fetch_candles(symbol, interval=timeframe)
                 if not candles:
                     log.warning("%s: provider returned no candles", symbol)
+                    continue
+
+                quality = check_candles(candles, config=QualityConfig(min_candles=1))
+                if not quality.accepted:
+                    log.warning("%s: invalid market candles; paper outcomes and signals suppressed (%s)",
+                                symbol, "; ".join(quality.reasons))
                     continue
 
                 changed = _status_changed(paper_db_path, group, True)
