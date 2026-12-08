@@ -52,6 +52,16 @@ def initialize_lab(path: str | Path) -> None:
             )
         """)
         db.execute("""
+            CREATE TABLE IF NOT EXISTS practice_alerts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                candidate_id INTEGER NOT NULL UNIQUE,
+                symbol TEXT NOT NULL,
+                notification_text TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING',
+                FOREIGN KEY(candidate_id) REFERENCES practice_candidates(id)
+            )
+        """)
+        db.execute("""
             CREATE TABLE IF NOT EXISTS practice_reports (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 candidate_id INTEGER NOT NULL UNIQUE,
@@ -147,12 +157,29 @@ def ensure_practice_candidates(path: str | Path, symbol: str, timeframe: str,
         expiry = current + timedelta(days=TRIAL_DAYS)
         for period, rationale in _proposals(regime):
             key = f"{symbol}:{timeframe}:{current.isoformat()}:{period}"
+            label = f"Practice Strategy — {period}-bar breakout"
             db.execute(
                 "INSERT OR IGNORE INTO practice_candidates "
                 "(candidate_key,symbol,timeframe,breakout_period,label,rationale,"
                 "market_regime,created_at,expires_at,status) VALUES (?,?,?,?,?,?,?,?,?,'PRACTICE')",
-                (key, symbol, timeframe, period, f"Practice Strategy — {period}-bar breakout",
+                (key, symbol, timeframe, period, label,
                  rationale, regime, current.isoformat(), expiry.isoformat())
+            )
+            candidate = db.execute(
+                "SELECT id FROM practice_candidates WHERE candidate_key=?", (key,)
+            ).fetchone()
+            alert = (
+                f"PRACTICE STRATEGY — {symbol} {timeframe}\\n"
+                f"Proposed by AI-02 research engine: {label}\\n"
+                f"Market regime: {regime}\\n"
+                f"Reason: {rationale}\\n"
+                f"Trial: {TRIAL_DAYS} calendar days\\n"
+                "AI-01 will paper-test this candidate only. No live order."
+            )
+            db.execute(
+                "INSERT OR IGNORE INTO practice_alerts "
+                "(candidate_id,symbol,notification_text,status) VALUES (?,?,?,'PENDING')",
+                (candidate["id"], symbol, alert)
             )
         rows = db.execute(
             "SELECT * FROM practice_candidates WHERE symbol=? AND timeframe=? "
@@ -359,7 +386,13 @@ def practice_report(path: str | Path) -> dict:
         pending = db.execute(
             "SELECT COUNT(*) FROM practice_reports WHERE status='PENDING'"
         ).fetchone()[0]
-        return {"candidates": output, "pending_reports": pending}
+        pending_alerts = db.execute(
+            "SELECT COUNT(*) FROM practice_alerts WHERE status='PENDING'"
+        ).fetchone()[0]
+        return {
+            "candidates": output, "pending_reports": pending,
+            "pending_alerts": pending_alerts,
+        }
 
 
 
@@ -380,5 +413,27 @@ def mark_practice_report_sent(path: str | Path, report_id: int) -> bool:
         cursor = db.execute(
             "UPDATE practice_reports SET status='SENT' WHERE id=? AND status='PENDING'",
             (report_id,)
+        )
+        return cursor.rowcount == 1
+
+
+
+def list_pending_practice_alerts(path: str | Path, symbol: str) -> list[dict]:
+    initialize_lab(path)
+    with _db(path) as db:
+        rows = db.execute(
+            "SELECT id,notification_text FROM practice_alerts "
+            "WHERE symbol=? AND status='PENDING' ORDER BY id",
+            (symbol.upper(),)
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def mark_practice_alert_sent(path: str | Path, alert_id: int) -> bool:
+    initialize_lab(path)
+    with _db(path) as db:
+        cursor = db.execute(
+            "UPDATE practice_alerts SET status='SENT' WHERE id=? AND status='PENDING'",
+            (alert_id,)
         )
         return cursor.rowcount == 1
