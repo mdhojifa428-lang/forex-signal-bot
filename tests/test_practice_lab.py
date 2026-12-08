@@ -83,7 +83,7 @@ def test_stop_wins_ambiguous_same_candle_practice_trade(tmp_path):
             (datetime.now(timezone.utc).isoformat(),),
         )
     candle = SimpleNamespace(
-        low=D("1.080"), high=D("1.140"), close=D("1.100"),
+        open=D("1.080"), low=D("1.070"), high=D("1.140"), close=D("1.100"),
         opened_at=datetime.now(timezone.utc),
     )
     with sqlite3.connect(db) as connection:
@@ -92,4 +92,4 @@ def test_stop_wins_ambiguous_same_candle_practice_trade(tmp_path):
         _update_trade(connection, row, candle)
         updated = connection.execute("SELECT * FROM practice_trades").fetchone()
     assert updated["status"] == "STOPPED"
-    assert D(updated["realized_r"]) == D("-1")
+    assert D(updated["realized_r"]) == D("-2")
