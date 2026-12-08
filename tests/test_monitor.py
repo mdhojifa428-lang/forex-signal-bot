@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal as D
 
 from forex_signal_bot import monitor
@@ -7,24 +7,26 @@ from forex_signal_bot.quality import Candle
 from forex_signal_bot.strategy import Signal
 
 
-def make_signal():
+def make_signal(candle_time=None):
+    stamp = candle_time or datetime(2025, 1, 1, tzinfo=timezone.utc)
     return Signal(
         symbol="EURUSD", direction="BUY", entry=D("1.1"),
         stop_loss=D("1.09"), take_profits=(D("1.11"), D("1.12"), D("1.13")),
         risk_distance=D("0.01"), score=70, reasons=("test",),
-        generated_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
-        candle_time=datetime(2025, 1, 1, tzinfo=timezone.utc),
+        generated_at=stamp, candle_time=stamp,
     )
 
 
 def test_failed_telegram_alert_is_retried_on_next_scan(tmp_path, monkeypatch):
     db_path = tmp_path / "paper.sqlite"
     candle = Candle(
-        opened_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+        opened_at=datetime.now(timezone.utc) - timedelta(minutes=1),
         open=D("1.1"), high=D("1.12"), low=D("1.08"), close=D("1.1"),
     )
     monkeypatch.setattr(monitor, "fetch_candles", lambda symbol, **kwargs: [candle])
-    monkeypatch.setattr(monitor, "generate_signal", lambda *args, **kwargs: make_signal())
+    monkeypatch.setattr(monitor, "generate_signal",
+                        lambda *args, **kwargs: make_signal(candle.opened_at))
+    monkeypatch.setattr(monitor, "_send_session_status", lambda **kwargs: None)
 
     attempts = []
 
@@ -55,7 +57,7 @@ def test_failed_telegram_alert_is_retried_on_next_scan(tmp_path, monkeypatch):
 
 def test_monitor_passes_selected_timeframe_to_provider_and_strategy(tmp_path, monkeypatch):
     candle = Candle(
-        opened_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+        opened_at=datetime.now(timezone.utc) - timedelta(minutes=1),
         open=D("1.1"), high=D("1.12"), low=D("1.08"), close=D("1.1"),
     )
     calls = {}
@@ -64,6 +66,7 @@ def test_monitor_passes_selected_timeframe_to_provider_and_strategy(tmp_path, mo
     monkeypatch.setattr(monitor, "generate_signal",
                         lambda *args, **kwargs: calls.update(strategy=kwargs) or None)
     monkeypatch.setattr(monitor, "process_candle_with_notifications", lambda *args: 0)
+    monkeypatch.setattr(monitor, "_send_session_status", lambda **kwargs: None)
 
     monitor.run_monitor(
         poll_seconds=60, symbols=("EURUSD",), paper_db_path=str(tmp_path / "paper.sqlite"),
@@ -81,7 +84,6 @@ def test_monitor_rejects_unsupported_timeframe(tmp_path):
             poll_seconds=60, symbols=("EURUSD",),
             paper_db_path=str(tmp_path / "paper.sqlite"), once=True, timeframe="1h",
         )
-
 
 
 def test_monitor_replays_all_available_candles_for_paper_journal(tmp_path, monkeypatch):
