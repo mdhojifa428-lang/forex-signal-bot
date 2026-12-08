@@ -26,10 +26,27 @@ def make_candles(now):
     return rows
 
 
+def make_daily_history(now):
+    rows = []
+    price = D("1.0800")
+    start = now - timedelta(days=400)
+    for index in range(400):
+        # Deterministic, valid daily OHLC series with changing volatility.
+        step = D("0.00025") if (index // 45) % 2 == 0 else D("-0.00012")
+        previous = price
+        price += step
+        rows.append(Candle(
+            opened_at=start + timedelta(days=index),
+            open=previous, high=max(previous, price) + D("0.0010"),
+            low=min(previous, price) - D("0.0010"), close=price,
+        ))
+    return rows
+
+
 def test_ai02_creates_labeled_bounded_practice_candidates(tmp_path):
     db = tmp_path / "practice.sqlite"
     now = datetime.now(timezone.utc)
-    created = ensure_practice_candidates(db, "EURUSD", "5m", make_candles(now), now=now)
+    created = ensure_practice_candidates(db, "EURUSD", "5m", make_candles(now), now=now, historical_candles=make_daily_history(now))
     assert len(created) == 3
     assert {item["breakout_period"] for item in created} == {10, 20, 30}
     assert all(item["status"] == "PRACTICE" for item in created)
@@ -47,7 +64,7 @@ def test_ai02_does_not_duplicate_active_candidate_batch(tmp_path):
     db = tmp_path / "practice.sqlite"
     now = datetime.now(timezone.utc)
     candles = make_candles(now)
-    assert len(ensure_practice_candidates(db, "EURUSD", "5m", candles, now=now)) == 3
+    assert len(ensure_practice_candidates(db, "EURUSD", "5m", candles, now=now, historical_candles=make_daily_history(now))) == 3
     assert ensure_practice_candidates(db, "EURUSD", "5m", candles, now=now) == []
 
 
@@ -57,7 +74,8 @@ def test_14_day_expiry_completes_candidates_and_report_is_available(tmp_path):
     candles = make_candles(now)
     process_practice_lab(db, "EURUSD", "5m", candles, now=now)
     reports = process_practice_lab(
-        db, "EURUSD", "5m", candles, now=now + timedelta(days=TRIAL_DAYS, seconds=1)
+        db, "EURUSD", "5m", candles, now=now + timedelta(days=TRIAL_DAYS, seconds=1),
+        historical_candles=make_daily_history(now)
     )
     assert len(reports) == 3
     assert all("14-DAY PRACTICE REPORT" in item for item in reports)
