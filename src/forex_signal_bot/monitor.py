@@ -11,7 +11,7 @@ from pathlib import Path
 from .formatting import format_signal
 from .market_hours import market_group, market_is_open
 from .paper import (
-    daily_report, list_pending_notifications, list_pending_outcome_notifications,
+    daily_realized_result, daily_report, list_pending_notifications, list_pending_outcome_notifications,
     list_trades, mark_notification_sent, mark_outcome_notification_sent,
     process_candle_with_notifications, register_signal,
 )
@@ -89,8 +89,7 @@ def _send_session_status(*, is_open: bool, group: str, latest_candle=None,
 def _risk_guard_reason(db_path: str, *, max_daily_loss_r: Decimal,
                        max_concurrent_signals: int) -> str | None:
     """Block new paper alerts after realized daily loss or open-signal cap."""
-    report = daily_report(db_path)
-    realized = Decimal(str(report["realized_r"]))
+    realized = daily_realized_result(db_path, day=datetime.now(BDT).date())
     if realized <= -max_daily_loss_r:
         return f"daily realized result {realized:+.3f}R reached loss limit -{max_daily_loss_r}R"
     open_count = len(list_trades(db_path, status="OPEN"))
@@ -128,7 +127,7 @@ def _maybe_send_daily_report(*, db_path: str, telegram_token: str,
         ).fetchone():
             return False
 
-    report = daily_report(db_path, day=local_now.date())
+    report = daily_report(db_path, day=local_now.date(), tz=BDT)
     message = (
         f"DAILY PAPER REPORT — {report['day']} (Bangladesh time)\n"
         f"Signals: {report['total']} | Open: {report['open']}\n"
