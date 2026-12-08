@@ -74,7 +74,7 @@ def test_partial_target_notifications_report_each_cumulative_level_result(tmp_pa
     )
 
     path = tmp_path / "paper.sqlite"
-    register_signal(path, signal())
+    register_signal(path, make_signal())
     candle = Candle(
         opened_at=datetime(2025, 1, 1, 0, 1, tzinfo=timezone.utc),
         open=D("1.1"), high=D("1.14"), low=D("1.10"), close=D("1.13"),
