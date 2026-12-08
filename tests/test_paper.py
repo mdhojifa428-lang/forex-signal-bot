@@ -126,6 +126,7 @@ def test_daily_report_summarizes_only_selected_utc_entry_date(tmp_path):
         "open": 1,
         "tp3_complete": 0,
         "stopped": 0,
+        "time_exits": 0,
         "tp1_reached": 0,
         "tp2_reached": 0,
         "pending_notifications": 1,
@@ -234,3 +235,65 @@ def test_performance_report_returns_empty_metrics_without_completed_trades(tmp_p
     assert report["overall"]["win_rate_pct"] is None
     assert report["overall"]["profit_factor"] is None
     assert report["by_symbol"] == {}
+
+
+
+def test_paper_trade_exits_at_close_after_max_holding_bars(tmp_path):
+    from forex_signal_bot.paper import performance_report
+
+    path = tmp_path / "paper.sqlite"
+    register_signal(path, signal())
+    first = Candle(
+        opened_at=datetime(2025, 1, 1, 0, 1, tzinfo=timezone.utc),
+        open=D("1.1"), high=D("1.105"), low=D("1.095"), close=D("1.105"),
+    )
+    second = Candle(
+        opened_at=datetime(2025, 1, 1, 0, 2, tzinfo=timezone.utc),
+        open=D("1.105"), high=D("1.106"), low=D("1.104"), close=D("1.105"),
+    )
+    assert process_candle(path, "EURUSD", first, max_holding_bars=2) == 1
+    assert list_trades(path)[0]["status"] == "OPEN"
+    assert process_candle(path, "EURUSD", second, max_holding_bars=2) == 1
+
+    trade = list_trades(path)[0]
+    assert trade["status"] == "TIME_EXIT"
+    assert trade["bars_held"] == 2
+    assert D(trade["realized_r"]) == D("0.5")
+    report = performance_report(path)
+    assert report["overall"]["closed"] == 1
+    assert report["overall"]["net_r"] == D("0.5")
+    assert report["open"] == 0
+
+
+def test_paper_time_exit_rejects_non_positive_holding_limit(tmp_path):
+    import pytest
+
+    with pytest.raises(ValueError, match="max_holding_bars"):
+        process_candle(tmp_path / "paper.sqlite", "EURUSD", bar(1, "1.10", "1.105"),
+                       max_holding_bars=0)
+
+
+def test_legacy_paper_database_migrates_bars_held_column(tmp_path):
+    path = tmp_path / "legacy-bars.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("""
+            CREATE TABLE paper_trades (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                signal_key TEXT NOT NULL UNIQUE,
+                symbol TEXT NOT NULL,
+                direction TEXT NOT NULL,
+                entry TEXT NOT NULL,
+                stop_loss TEXT NOT NULL,
+                tp1 TEXT NOT NULL,
+                tp2 TEXT NOT NULL,
+                tp3 TEXT NOT NULL,
+                hit_level INTEGER NOT NULL DEFAULT 0,
+                realized_r TEXT NOT NULL DEFAULT '0',
+                status TEXT NOT NULL DEFAULT 'OPEN',
+                last_candle TEXT,
+                created_at TEXT NOT NULL
+            )
+        """)
+    initialize(path)
+    columns = {row[1] for row in sqlite3.connect(path).execute("PRAGMA table_info(paper_trades)")}
+    assert "bars_held" in columns
