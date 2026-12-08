@@ -103,8 +103,8 @@ def test_daily_realized_result_uses_bdt_close_time_boundaries(tmp_path):
     with sqlite3.connect(db_path) as db:
         rows = [
             ("before", "2026-12-07T17:59:59+00:00", "-9.0"),
-            ("start", "2026-12-07T18:00:00+00:00", "-1.25"),
-            ("inside", "2026-12-08T17:59:59+00:00", "-0.75"),
+            ("start", "2026-12-07T18:00:00+00:00", "-0.1"),
+            ("inside", "2026-12-08T17:59:59+00:00", "-0.2"),
             ("after", "2026-12-08T18:00:00+00:00", "-8.0"),
         ]
         for key, stamp, result in rows:
@@ -117,4 +117,4 @@ def test_daily_realized_result_uses_bdt_close_time_boundaries(tmp_path):
                  stamp, stamp, result, "STOPPED", stamp),
             )
 
-    assert daily_realized_result(db_path, day=date(2026, 12, 8)) == D("-2.0")
+    assert daily_realized_result(db_path, day=date(2026, 12, 8)) == D("-0.3")
