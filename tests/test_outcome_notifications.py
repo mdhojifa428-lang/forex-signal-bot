@@ -54,7 +54,9 @@ def test_tp3_completion_queues_one_final_profit_alert(tmp_path):
     pending = list_pending_outcome_notifications(db, "EURUSD")
     assert len(pending) == 3
     assert "TP1 reached" in pending[0]["notification_text"]
+    assert "result: +0.333 R" in pending[0]["notification_text"]
     assert "TP2 reached" in pending[1]["notification_text"]
+    assert "result: +1.000 R" in pending[1]["notification_text"]
     assert "TP3 completed" in pending[2]["notification_text"]
     assert "result: +2.000 R" in pending[2]["notification_text"]
 
