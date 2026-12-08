@@ -111,8 +111,12 @@ def mark_notification_sent(path: str | Path, trade_id: int) -> bool:
         return cursor.rowcount == 1
 
 
-def process_candle(path: str | Path, symbol: str, candle: Candle) -> int:
-    """Update open paper trades for a closed candle; SL wins ambiguous same-bar touches."""
+def process_candle(
+    path: str | Path, symbol: str, candle: Candle, *, max_holding_bars: int = 48
+) -> int:
+    """Update open trades with stop-first ambiguity and a bounded close-price time exit."""
+    if max_holding_bars < 1:
+        raise ValueError("max_holding_bars must be at least 1")
     initialize(path)
     updated = 0
     with _connect(path) as db:
@@ -126,6 +130,7 @@ def process_candle(path: str | Path, symbol: str, candle: Candle) -> int:
                 continue
             buy = row["direction"] == "BUY"
             stop = D(row["stop_loss"])
+            entry = D(row["entry"])
             targets = (D(row["tp1"]), D(row["tp2"]), D(row["tp3"]))
             stop_hit = candle.low <= stop if buy else candle.high >= stop
             target_hit = [
@@ -134,13 +139,12 @@ def process_candle(path: str | Path, symbol: str, candle: Candle) -> int:
             ]
             level = int(row["hit_level"])
             realized = D(row["realized_r"])
+            bars_held = int(row["bars_held"]) + 1
             status = "OPEN"
 
-            # A candle touching stop and any not-yet-counted target is ambiguous;
-            # conservatively assume the stop happened first.
+            # If stop and a remaining target are touched in one bar, assume stop first.
             if stop_hit:
-                remaining = 3 - level
-                realized -= D(remaining) / D(3)
+                realized -= D(3 - level) / D(3)
                 status = "STOPPED"
             else:
                 while level < 3 and target_hit[level]:
@@ -149,11 +153,19 @@ def process_candle(path: str | Path, symbol: str, candle: Candle) -> int:
                 if level == 3:
                     status = "TP3_COMPLETE"
 
+            if status == "OPEN" and bars_held >= max_holding_bars:
+                risk = abs(entry - stop)
+                remaining = 3 - level
+                if remaining:
+                    close_r = (candle.close - entry) / risk if buy else (entry - candle.close) / risk
+                    realized += close_r * D(remaining) / D(3)
+                status = "TIME_EXIT"
+
             db.execute("""
                 UPDATE paper_trades
-                SET hit_level=?, realized_r=?, status=?, last_candle=?
+                SET hit_level=?, bars_held=?, realized_r=?, status=?, last_candle=?
                 WHERE id=?
-            """, (level, str(realized), status, stamp, row["id"]))
+            """, (level, bars_held, str(realized), status, stamp, row["id"]))
             updated += 1
     return updated
 
