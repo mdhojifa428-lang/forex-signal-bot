@@ -10,6 +10,7 @@ from .providers.yahoo_chart import fetch_candles
 from .research import analyze_market, diagnose_candles
 from .paper import daily_report, list_trades, performance_report
 from .practice_lab import practice_report
+from .nova_scalping import nova_campaign_report, NOVA_MAX_TRADES
 from .strategy import SUPPORTED_TIMEFRAMES
 from .symbols import DEFAULT_SYMBOLS
 
@@ -88,6 +89,17 @@ def _print_performance_report(paper_db: str) -> None:
     print(f"Still open: {report['open']}")
     print("Open trades are excluded from win rate and profit factor.")
     print("Research/paper journal only; not live account profit or loss.")
+
+def _print_nova_report(nova_db: str) -> None:
+    report = nova_campaign_report(nova_db)
+    print("NOVA sequential scalping — paper campaign")
+    print(f"Entries: {report['total']}/{NOVA_MAX_TRADES}")
+    print(f"Closed: {report['closed']} | Open: {report['open']}")
+    print(f"WIN: {report['wins']} | LOSS: {report['losses']} | BREAKEVEN: {report['breakeven']}")
+    print(f"Net result: {report['net_r']:+.3f}R")
+    print(f"Campaign complete: {'YES' if report['complete'] else 'NO'}")
+    print("Paper only; Yahoo GC=F Gold Futures data, not broker spot XAUUSD.")
+
 
 def _print_practice_report(paper_db: str) -> None:
     report = practice_report(paper_db)
@@ -189,7 +201,7 @@ def main(argv=None):
         _print_performance_report(paper_db)
         return
     if args.nova_performance:
-        _print_performance_report(nova_paper_db)
+        _print_nova_report(nova_paper_db)
         return
     if args.practice_report:
         _print_practice_report(paper_db)
