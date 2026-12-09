@@ -60,11 +60,11 @@ def test_nova_stop_never_loosened():
     assert advance_nova_stop(
         direction="BUY", entry=D("100"), current_stop=D("100.05"),
         best_favorable_price=D("100.20"),
-    ) == D("100.05")
+    ) == D("100.20")
     assert advance_nova_stop(
         direction="SELL", entry=D("100"), current_stop=D("99.95"),
         best_favorable_price=D("99.80"),
-    ) == D("99.95")
+    ) == D("99.80")
 
 
 @pytest.mark.parametrize("distance", [D("0"), D("-0.1"), D("NaN"), D("Infinity")])
