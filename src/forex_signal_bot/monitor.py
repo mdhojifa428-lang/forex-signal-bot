@@ -22,7 +22,7 @@ from .practice_lab import (
     mark_practice_alert_sent, mark_practice_report_sent, process_practice_lab,
     needs_historical_research,
 )
-from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
+from .strategy import SUPPORTED_TIMEFRAMES, generate_signal, explain_no_signal
 from .nova_scalping import build_nova_signal, update_nova_stops
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
@@ -336,7 +336,7 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                                 telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                             )
                 else:
-                    log.info("%s: no signal (strategy conditions not met)", symbol)
+                    log.info("%s: no signal (%s)", symbol, explain_no_signal(candles))
             except Exception as exc:
                 log.warning("%s: scan/notification failed (%s)", symbol, type(exc).__name__)
 

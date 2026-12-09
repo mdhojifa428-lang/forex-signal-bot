@@ -129,3 +129,38 @@ def generate_signal(
         irregular_intervals=data.irregular_intervals,
         zero_range_candles=data.zero_range_candles,
     )
+
+def explain_no_signal(
+    candles: Sequence[Candle], *, breakout_period: int = 20
+) -> str:
+    """Explain which confirmed-breakout gates are not satisfied.
+
+    This is diagnostic-only: it never changes signal eligibility or risk rules.
+    """
+    if len(candles) < max(60, breakout_period + 2):
+        return f"insufficient candles ({len(candles)}; need {max(60, breakout_period + 2)})"
+    closes = [c.close for c in candles]
+    ema_fast, ema_slow = _ema(closes, 20), _ema(closes, 50)
+    last = candles[-1]
+    prior = candles[-breakout_period-1:-1]
+    ceiling = max(c.high for c in prior)
+    floor = min(c.low for c in prior)
+    buy_gates = []
+    sell_gates = []
+    if last.close <= ceiling:
+        buy_gates.append("BUY breakout not confirmed")
+    if ema_fast <= ema_slow:
+        buy_gates.append("BUY EMA20 is not above EMA50")
+    if last.close <= ema_fast:
+        buy_gates.append("BUY close is not above EMA20")
+    if last.close >= floor:
+        sell_gates.append("SELL breakout not confirmed")
+    if ema_fast >= ema_slow:
+        sell_gates.append("SELL EMA20 is not below EMA50")
+    if last.close >= ema_fast:
+        sell_gates.append("SELL close is not below EMA20")
+    return (
+        f"BUY gates: {', '.join(buy_gates) or 'all passed'}; "
+        f"SELL gates: {', '.join(sell_gates) or 'all passed'}"
+    )
+

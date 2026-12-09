@@ -74,3 +74,25 @@ def test_stale_candles_are_rejected():
     candles = make_candles("up")
     now = candles[-1].opened_at + timedelta(hours=2)
     assert generate_signal("EURUSD", candles, now=now) is None
+
+
+def test_no_signal_explanation_identifies_unmet_breakout_and_ema_gates():
+    from forex_signal_bot.strategy import explain_no_signal
+
+    candles = make_candles("up")
+    # Replace the breakout candle with an ordinary trend candle.
+    last = candles[-1]
+    candles[-1] = Candle(
+        last.opened_at, last.open, last.high, last.low, last.close - D("2")
+    )
+    explanation = explain_no_signal(candles)
+    assert "BUY breakout not confirmed" in explanation
+    assert "SELL EMA20 is not below EMA50" in explanation
+    assert "BUY gates:" in explanation
+    assert "SELL gates:" in explanation
+
+
+def test_no_signal_explanation_handles_insufficient_history():
+    from forex_signal_bot.strategy import explain_no_signal
+
+    assert "insufficient candles" in explain_no_signal(make_candles()[:30])
