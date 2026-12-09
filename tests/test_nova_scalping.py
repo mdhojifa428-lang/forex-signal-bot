@@ -171,3 +171,19 @@ def test_nova_campaign_report_counts_win_loss_breakeven(tmp_path):
     assert report["closed"] == 0
     assert report["wins"] == report["losses"] == report["breakeven"] == 0
     assert not report["complete"]
+
+
+def test_nova_stop_manager_ignores_pre_entry_candles(tmp_path):
+    from forex_signal_bot.nova_scalping import update_nova_stops
+    from forex_signal_bot.paper import list_trades, register_signal
+    from forex_signal_bot.quality import Candle
+
+    path = tmp_path / "nova-pre-entry.sqlite"
+    assert register_signal(path, build_nova_signal(sample()))
+    earlier = Candle(
+        opened_at=datetime(2025, 12, 31, 23, 55, tzinfo=timezone.utc),
+        open=D("3750.00"), high=D("3751.00"),
+        low=D("3749.95"), close=D("3750.90"),
+    )
+    assert update_nova_stops(path, "GOLD_FUTURES", earlier) == 0
+    assert D(list_trades(path)[0]["stop_loss"]) == D("3749.85")
