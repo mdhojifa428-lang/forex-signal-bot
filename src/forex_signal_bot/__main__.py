@@ -146,8 +146,9 @@ def _print_comparison_report(paper_db: str, nova_db: str) -> None:
     print("AI-01 primary signal engine")
     print(f"  Closed: {overall['closed']} | Open: {primary['open']} | "
           f"W/L/BE: {overall['wins']}/{overall['losses']}/{overall['breakeven']}")
+    average = "N/A" if overall["average_r"] is None else f"{overall['average_r']:+.3f}R"
     print(f"  Win rate: {rate(overall['win_rate_pct'])} | Net: {overall['net_r']:+.3f}R | "
-          f"Average: {'N/A' if overall['average_r'] is None else f'{overall['average_r']:+.3f}R'} | "
+          f"Average: {average} | "
           f"Profit factor: {factor(overall['profit_factor'])} | "
           f"Max drawdown: {overall['max_drawdown_r']:.3f}R")
 
@@ -162,10 +163,11 @@ def _print_comparison_report(paper_db: str, nova_db: str) -> None:
         print("  No candidate trials recorded yet.")
     for item in practice["candidates"]:
         print(f"  {item['label']} | {item['symbol']} {item['timeframe']} | {item['status']}")
+        average = "N/A" if item["average_r"] is None else f"{item['average_r']:+.3f}R"
         print(f"    Closed: {item['closed']} | Open: {item['open']} | "
               f"W/L: {item['wins']}/{item['losses']} | "
               f"Win rate: {rate(item['win_rate_pct'])} | Net: {item['net_r']:+.3f}R | "
-              f"Average: {'N/A' if item['average_r'] is None else f'{item['average_r']:+.3f}R'} | "
+              f"Average: {average} | "
               f"Profit factor: {factor(item['profit_factor'])}")
     print(f"Pending Practice alerts: {practice['pending_alerts']} | "
           f"Pending completion reports: {practice['pending_reports']}")
