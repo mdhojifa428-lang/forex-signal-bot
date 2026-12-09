@@ -23,7 +23,7 @@ from .practice_lab import (
     needs_historical_research,
 )
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal, explain_no_signal
-from .nova_scalping import build_nova_signal, update_nova_stops
+from .nova_scalping import create_nova_entry, process_nova_candle_with_notifications, update_nova_stops
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
 
@@ -237,7 +237,7 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         # bar also crosses the newly locked stop, the journal
                         # conservatively records stop-first ambiguity.
                         update_nova_stops(nova_paper_db_path, symbol, candle)
-                        process_candle_with_notifications(
+                        process_nova_candle_with_notifications(
                             nova_paper_db_path, symbol, candle,
                             max_holding_bars=max_holding_bars,
                         )
@@ -304,18 +304,18 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
 
-                    # NOVA is an isolated paper experiment for Yahoo Gold Futures.
-                    # Its entry direction reuses the existing confirmed signal;
-                    # only the fixed-distance exits and stop management differ.
+                    # NOVA uses the confirmed BUY/SELL direction but enters at
+                    # the latest completed candle close. One trade at a time, max 150.
                     if symbol == "GOLD_FUTURES":
-                        nova_blocked = _risk_guard_reason(
-                            nova_paper_db_path, max_daily_loss_r=max_daily_loss_r,
-                            max_concurrent_signals=max_concurrent_signals,
-                        )
-                        if nova_blocked:
-                            log.warning("NOVA %s: candidate suppressed by paper risk guard: %s",
-                                        symbol, nova_blocked)
+                        if create_nova_entry(nova_paper_db_path, signal, candles[-1].close):
+                            log.info("NOVA: opened sequential paper entry at latest candle close")
+                            _deliver_pending(
+                                db_path=nova_paper_db_path, symbol=symbol,
+                                telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
+                            )
                         else:
+                            log.info("NOVA: waiting for current trade to close or 150-entry cap reached")
+                else:
                             nova_signal = build_nova_signal(signal)
                             nova_message = (
                                 "NOVA SCALPING — PAPER EXPERIMENT\\n"
