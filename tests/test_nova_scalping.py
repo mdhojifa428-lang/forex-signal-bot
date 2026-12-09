@@ -22,14 +22,14 @@ def sample(direction="BUY"):
 def test_nova_buy_uses_fixed_sl_and_single_tp():
     result = build_nova_signal(sample())
     assert result.stop_loss == D("3749.85")
-    assert result.take_profits == (D("3750.15"),) * 3
+    assert result.take_profits == (D("3750.20"),) * 3
     assert result.risk_distance == D("0.15")
 
 
 def test_nova_sell_uses_fixed_sl_and_single_tp():
     result = build_nova_signal(sample("SELL"))
     assert result.stop_loss == D("3750.15")
-    assert result.take_profits == (D("3749.85"),) * 3
+    assert result.take_profits == (D("3749.80"),) * 3
 
 
 def test_nova_break_even_lock_for_buy_only_after_trigger():
@@ -41,7 +41,7 @@ def test_nova_break_even_lock_for_buy_only_after_trigger():
     assert advance_nova_stop(
         direction="BUY", entry=entry, current_stop=stop,
         best_favorable_price=D("3750.10"),
-    ) == D("3750.02")
+    ) == D("3750")
 
 
 def test_nova_break_even_lock_for_sell_only_after_trigger():
@@ -53,7 +53,7 @@ def test_nova_break_even_lock_for_sell_only_after_trigger():
     assert advance_nova_stop(
         direction="SELL", entry=entry, current_stop=stop,
         best_favorable_price=D("3749.90"),
-    ) == D("3749.98")
+    ) == D("3750")
 
 
 def test_nova_stop_never_loosened():
@@ -118,4 +118,56 @@ def test_trailing_stop_result_uses_original_risk_distance(tmp_path):
     process_candle(path, "GOLD_FUTURES", stopped)
     trade = list_trades(path)[0]
     assert trade["status"] == "STOPPED"
-    assert abs(D(trade["realized_r"]) - D("0.1333333333333333333333333333")) < D("1e-25")
+    assert D(trade["realized_r"]) == D("0")
+
+
+
+def test_nova_lock_is_not_set_ahead_of_market():
+    entry = D("100")
+    stop = D("99.85")
+    assert advance_nova_stop(
+        direction="BUY", entry=entry, current_stop=stop,
+        best_favorable_price=D("100.19"),
+    ) == entry
+    assert advance_nova_stop(
+        direction="BUY", entry=entry, current_stop=entry,
+        best_favorable_price=D("100.20"),
+    ) == D("100.20")
+
+
+def test_nova_sequential_entry_cap_and_current_price(tmp_path):
+    from forex_signal_bot.nova_scalping import create_nova_entry
+    from forex_signal_bot.paper import list_trades, process_candle
+    from forex_signal_bot.quality import Candle
+
+    path = tmp_path / "nova-sequential.sqlite"
+    signal = sample()
+    assert create_nova_entry(path, signal, D("3760.25"))
+    trade = list_trades(path)[0]
+    assert D(trade["entry"]) == D("3760.25")
+    assert D(trade["stop_loss"]) == D("3760.10")
+    assert D(trade["tp1"]) == D("3760.45")
+    assert not create_nova_entry(path, signal, D("3761.00"))
+
+    # A completed target permits the next sequential entry.
+    target = Candle(
+        opened_at=datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc),
+        open=D("3760.25"), high=D("3760.45"), low=D("3760.20"), close=D("3760.40"),
+    )
+    process_candle(path, "GOLD_FUTURES", target)
+    assert create_nova_entry(path, signal, D("3761.00"))
+    assert len(list_trades(path)) == 2
+
+
+def test_nova_campaign_report_counts_win_loss_breakeven(tmp_path):
+    from forex_signal_bot.nova_scalping import nova_campaign_report
+    from forex_signal_bot.paper import register_signal
+
+    path = tmp_path / "nova-report.sqlite"
+    register_signal(path, build_nova_signal(sample()))
+    report = nova_campaign_report(path)
+    assert report["total"] == 1
+    assert report["open"] == 1
+    assert report["closed"] == 0
+    assert report["wins"] == report["losses"] == report["breakeven"] == 0
+    assert not report["complete"]
