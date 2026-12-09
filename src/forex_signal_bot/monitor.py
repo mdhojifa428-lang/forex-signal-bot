@@ -233,11 +233,14 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
                     if symbol == "GOLD_FUTURES":
+                        # Tighten first, then process this OHLC bar. If the same
+                        # bar also crosses the newly locked stop, the journal
+                        # conservatively records stop-first ambiguity.
+                        update_nova_stops(nova_paper_db_path, symbol, candle)
                         process_candle_with_notifications(
                             nova_paper_db_path, symbol, candle,
                             max_holding_bars=max_holding_bars,
                         )
-                        update_nova_stops(nova_paper_db_path, symbol, candle)
                         _deliver_outcomes(
                             db_path=nova_paper_db_path, symbol=symbol,
                             telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
