@@ -46,6 +46,16 @@ def test_nova_independent_engine_generates_buy_without_primary_breakout():
 
 def test_nova_independent_engine_generates_sell_without_primary_breakout():
     candles = make_candles("down")
+    # Give the synthetic downtrend realistic intrabar range so the final
+    # close is within the engine's 1.25 ATR anti-chasing limit.
+    for index in range(len(candles) - 14, len(candles)):
+        bar = candles[index]
+        candles[index] = Candle(
+            bar.opened_at, bar.open,
+            max(bar.open, bar.close) + D("0.04"),
+            min(bar.open, bar.close) - D("0.04"),
+            bar.close,
+        )
     signal = generate_nova_signal(
         "GOLD_FUTURES", candles,
         now=candles[-1].opened_at + timedelta(seconds=1),
