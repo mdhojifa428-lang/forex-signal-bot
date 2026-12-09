@@ -23,6 +23,7 @@ from .practice_lab import (
     needs_historical_research,
 )
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal
+from .nova_scalping import build_nova_signal, update_nova_stops
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
 
@@ -164,7 +165,8 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 max_daily_loss_r: Decimal = Decimal("3.0"),
                 max_concurrent_signals: int = 3,
                 daily_report_time: str = "21:00",
-                max_holding_bars: int = 48) -> None:
+                max_holding_bars: int = 48,
+                nova_paper_db_path: str = "data/nova_paper_trades.sqlite3") -> None:
     if poll_seconds < 60:
         raise ValueError("poll interval must be at least 60 seconds")
     if timeframe not in SUPPORTED_TIMEFRAMES:
@@ -176,6 +178,7 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
     if max_holding_bars < 1:
         raise ValueError("max_holding_bars must be at least 1")
     Path(paper_db_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(nova_paper_db_path).parent.mkdir(parents=True, exist_ok=True)
     while True:
         for symbol in symbols:
             try:
@@ -229,6 +232,19 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         db_path=paper_db_path, symbol=symbol,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
+                    if symbol == "GOLD_FUTURES":
+                        # Tighten first, then process this OHLC bar. If the same
+                        # bar also crosses the newly locked stop, the journal
+                        # conservatively records stop-first ambiguity.
+                        update_nova_stops(nova_paper_db_path, symbol, candle)
+                        process_candle_with_notifications(
+                            nova_paper_db_path, symbol, candle,
+                            max_holding_bars=max_holding_bars,
+                        )
+                        _deliver_outcomes(
+                            db_path=nova_paper_db_path, symbol=symbol,
+                            telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
+                        )
 
                 # AI-02 proposes bounded research variants; AI-01 paper-tests
                 # them in a separate journal for 14 calendar days.
@@ -287,6 +303,38 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         db_path=paper_db_path, symbol=symbol,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
+
+                    # NOVA is an isolated paper experiment for Yahoo Gold Futures.
+                    # Its entry direction reuses the existing confirmed signal;
+                    # only the fixed-distance exits and stop management differ.
+                    if symbol == "GOLD_FUTURES":
+                        nova_blocked = _risk_guard_reason(
+                            nova_paper_db_path, max_daily_loss_r=max_daily_loss_r,
+                            max_concurrent_signals=max_concurrent_signals,
+                        )
+                        if nova_blocked:
+                            log.warning("NOVA %s: candidate suppressed by paper risk guard: %s",
+                                        symbol, nova_blocked)
+                        else:
+                            nova_signal = build_nova_signal(signal)
+                            nova_message = (
+                                "NOVA SCALPING — PAPER EXPERIMENT\\n"
+                                + format_signal(nova_signal)
+                                + "\\nFixed SL/TP: 0.15 price units | BE trigger: 0.10 | "
+                                  "profit lock: 0.02"
+                            )
+                            if register_signal(
+                                nova_paper_db_path, nova_signal,
+                                notification_text=nova_message,
+                            ):
+                                log.info("New NOVA paper candidate: %s %s %s",
+                                         symbol, nova_signal.direction, timeframe)
+                            else:
+                                log.info("NOVA %s: duplicate candidate already journaled", symbol)
+                            _deliver_pending(
+                                db_path=nova_paper_db_path, symbol=symbol,
+                                telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
+                            )
                 else:
                     log.info("%s: no signal (strategy conditions not met)", symbol)
             except Exception as exc:

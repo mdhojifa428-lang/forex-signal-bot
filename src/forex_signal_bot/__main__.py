@@ -143,6 +143,8 @@ def main(argv=None):
                       help="show today's Bangladesh-time paper-trade report without market requests")
     mode.add_argument("--performance", action="store_true",
                       help="show completed paper-trade performance overall and by symbol")
+    mode.add_argument("--nova-performance", action="store_true",
+                      help="show completed NOVA scalping paper-trade performance")
     mode.add_argument("--practice-report", action="store_true",
                       help="show AI-02 candidate strategies and 14-day AI-01 paper results")
     mode.add_argument("--status", action="store_true",
@@ -157,6 +159,7 @@ def main(argv=None):
     token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
     paper_db = os.getenv("PAPER_DB_PATH", "data/paper_trades.sqlite3")
+    nova_paper_db = os.getenv("NOVA_PAPER_DB_PATH", "data/nova_paper_trades.sqlite3")
 
     if args.research:
         timeframe = _timeframe_from_env()
@@ -185,6 +188,9 @@ def main(argv=None):
     if args.performance:
         _print_performance_report(paper_db)
         return
+    if args.nova_performance:
+        _print_performance_report(nova_paper_db)
+        return
     if args.practice_report:
         _print_practice_report(paper_db)
         return
@@ -208,6 +214,7 @@ def main(argv=None):
         max_concurrent_signals=max_concurrent_signals,
         daily_report_time=os.getenv("DAILY_REPORT_TIME", "21:00"),
         max_holding_bars=max_holding_bars,
+        nova_paper_db_path=nova_paper_db,
     )
 
 
