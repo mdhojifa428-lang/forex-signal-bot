@@ -13,6 +13,7 @@ from .practice_lab import practice_report
 from .nova_scalping import nova_campaign_report, NOVA_MAX_TRADES
 from .strategy import SUPPORTED_TIMEFRAMES
 from .symbols import DEFAULT_SYMBOLS
+from .telegram import send_message, TelegramError
 
 
 def _load_dotenv(path=".env"):
@@ -152,6 +153,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Forex and Gold Futures signal monitor")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="scan the watchlist once and exit")
+    mode.add_argument("--telegram-test", action="store_true",
+                      help="send one Telegram test message without starting the market monitor")
     mode.add_argument("--report", action="store_true",
                       help="show today's Bangladesh-time paper-trade report without market requests")
     mode.add_argument("--performance", action="store_true",
@@ -173,6 +176,18 @@ def main(argv=None):
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
     paper_db = os.getenv("PAPER_DB_PATH", "data/paper_trades.sqlite3")
     nova_paper_db = os.getenv("NOVA_PAPER_DB_PATH", "data/nova_150_campaign.sqlite3")
+
+    if args.telegram_test:
+        if not token or not chat_id:
+            raise SystemExit("Telegram test failed: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env")
+        try:
+            send_message(token, chat_id,
+                         "FOREX SIGNAL BOT — Telegram connection test successful.\n"
+                         "This was a test message; no market scan or broker order was run.")
+        except TelegramError as exc:
+            raise SystemExit(f"Telegram test failed: {exc}") from None
+        print("Telegram test message sent successfully. Market monitor was not started.")
+        return
 
     if args.research:
         timeframe = _timeframe_from_env()
