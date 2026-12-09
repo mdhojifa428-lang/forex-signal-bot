@@ -1,39 +1,21 @@
-# NOVA-style scalping experiment (paper only)
+# NOVA sequential scalping campaign (paper only)
 
-## What the screenshots support
+## Strategy settings
 
-The supplied MetaTrader history shows XAUUSD BUY/SELL positions using a 0.15
-price-unit target and an initial stop at the entry price in the displayed
-records. Some profitable BUY examples show the stop moved 0.02 beyond entry.
-The screenshots do not reveal the original entry rule, initial stop before it
-was moved, broker spread, slippage, commission, or whether every trade used
-identical settings.
+- Direction: use the existing confirmed BUY/SELL signal engine (EMA 20/50 alignment and confirmed 20-candle breakout). AI-01 and AI-02 are not changed.
+- Entry: latest completed GOLD_FUTURES candle close; this is a candle-close reference, not a live bid/ask tick.
+- Stop Loss: 0.15 price units from entry.
+- Take Profit: 0.20 price units from entry; the three journal target slots are set to the same level so the whole paper position closes at that target.
+- Break-even trigger: after a favorable move of 0.10, move the stop to entry.
+- Profit lock: after the market has moved favorably by at least 0.20, move the stop to entry +/- 0.20. The stop is never placed beyond the best favorable price observed.
+- Sequencing: at most one NOVA trade may be open. A new confirmed direction is eligible only after the previous NOVA trade closes.
+- Campaign cap: 150 total entries. Once the 150th has been entered, no more entries are created. The final report is queued after all 150 are closed.
+- Telegram: entry notice includes direction, entry, SL and TP. Each closed trade produces an immediate PROFIT / LOSS / BREAKEVEN notice with the campaign counts. A final 150-trade summary includes Win, Loss, Breakeven and net R.
 
-## Current experiment design
+## Instrument caveat
 
-- Keep the existing entry engine unchanged (EMA 20/50 alignment plus the
-  existing confirmed 20-candle breakout).
-- Apply fixed 0.15 price-unit stop and 0.15 target to the entry it produces.
-- Treat the three existing paper-journal target slots as one full-position
-  target by setting all three to the same price.
-- After a favorable move of 0.10, the stop may be tightened to entry +0.02
-  for BUY or entry -0.02 for SELL. Stops must never be loosened.
-- No broker connection or order placement. This is not enabled for live orders.
+The free Yahoo symbol used by this repository is GC=F (Gold Futures), not spot XAUUSD. A 0.15 or 0.20 move on GC=F is not necessarily equivalent to the same move on a broker's XAUUSD quote. There is no broker integration, no order placement and no copied 0.20-lot sizing.
 
-## Important instrument caveat
+## Limitations
 
-The repository's free Yahoo gold symbol is GC=F (Gold Futures), not spot
-XAUUSD. A 0.15 price move on GC=F is not necessarily equivalent to a 0.15
-move on a broker's XAUUSD quote. The screenshot's 0.20 lot size is not copied:
-lot/contract specifications vary by broker and are not established by the
-screenshots.
-
-## Missing evidence and validation
-
-The screenshots show outcomes and exit levels, not the entry logic. The
-experiment therefore reuses the repository's existing signal direction rather
-than claiming to have reverse-engineered NOVA's entry strategy. Before
-interpreting results, model spread, slippage, commission, and candle ambiguity
-conservatively, and collect a sufficiently large forward-paper sample. A
-14-day calendar period alone does not guarantee enough trades. No win rate or
-profit is guaranteed.
+This is a forward paper experiment, not a profitability claim. Entry direction is inherited from the existing strategy rather than reverse-engineered from the supplied screenshots. The entry uses the latest completed candle close, and candle OHLC cannot reproduce tick-level fills, spread, slippage, commission or broker-specific execution. A 150-trade result is historical sample evidence only; it does not guarantee future performance.
