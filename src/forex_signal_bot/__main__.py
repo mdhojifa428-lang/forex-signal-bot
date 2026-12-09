@@ -91,6 +91,7 @@ def _print_performance_report(paper_db: str) -> None:
     print("Research/paper journal only; not live account profit or loss.")
 
 def _print_nova_report(nova_db: str) -> None:
+    Path(nova_db).parent.mkdir(parents=True, exist_ok=True)
     report = nova_campaign_report(nova_db)
     print("NOVA sequential scalping — paper campaign")
     print(f"Entries: {report['total']}/{NOVA_MAX_TRADES}")
