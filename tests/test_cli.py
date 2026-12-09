@@ -195,3 +195,33 @@ def test_comparison_report_compares_all_paper_journals_without_market_scan(tmp_p
     assert "not a controlled head-to-head test" in output
     assert paper_db.exists()
     assert nova_db.exists()
+
+
+
+def test_monitor_defaults_to_fresh_nova_campaign_database(tmp_path, monkeypatch):
+    calls = {}
+    monkeypatch.setattr(cli, "_load_dotenv", lambda: None)
+    monkeypatch.delenv("NOVA_PAPER_DB_PATH", raising=False)
+    monkeypatch.setenv("PAPER_DB_PATH", str(tmp_path / "paper.sqlite"))
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "")
+    monkeypatch.setattr(cli, "run_monitor", lambda **kwargs: calls.update(kwargs))
+
+    cli.main([])
+
+    assert calls["nova_paper_db_path"] == "data/nova_150_campaign_v2.sqlite3"
+
+
+def test_explicit_nova_database_path_still_overrides_fresh_default(tmp_path, monkeypatch):
+    calls = {}
+    custom_path = str(tmp_path / "custom-nova.sqlite")
+    monkeypatch.setattr(cli, "_load_dotenv", lambda: None)
+    monkeypatch.setenv("NOVA_PAPER_DB_PATH", custom_path)
+    monkeypatch.setenv("PAPER_DB_PATH", str(tmp_path / "paper.sqlite"))
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "")
+    monkeypatch.setattr(cli, "run_monitor", lambda **kwargs: calls.update(kwargs))
+
+    cli.main([])
+
+    assert calls["nova_paper_db_path"] == custom_path
