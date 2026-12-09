@@ -213,3 +213,17 @@ def test_same_candle_high_cannot_retroactively_move_stop_before_low(tmp_path):
     trade = list_trades(path)[0]
     assert trade["status"] == "STOPPED"
     assert D(trade["realized_r"]) == D("-1")
+
+
+
+def test_nova_entry_notification_uses_real_line_breaks(tmp_path):
+    from forex_signal_bot.nova_scalping import create_nova_entry
+    from forex_signal_bot.paper import list_pending_notifications
+
+    path = tmp_path / "nova-notification-format.sqlite"
+    assert create_nova_entry(path, sample(), D("3750"))
+    pending = list_pending_notifications(path, "GOLD_FUTURES")
+    assert len(pending) == 1
+    message = pending[0]["notification_text"]
+    assert "\n" in message
+    assert "\\n" not in message
