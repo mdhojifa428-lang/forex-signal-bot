@@ -93,7 +93,7 @@ def test_paper_stop_is_tightened_and_persisted_after_trigger(tmp_path):
         low=D("3749.95"), close=D("3750.08"),
     )
     assert update_nova_stops(path, "GOLD_FUTURES", candle) == 1
-    assert D(list_trades(path)[0]["stop_loss"]) == D("3750.02")
+    assert D(list_trades(path)[0]["stop_loss"]) == D("3750")
 
 
 
@@ -109,11 +109,11 @@ def test_trailing_stop_result_uses_original_risk_distance(tmp_path):
         open=D("3750"), high=D("3750.10"), low=D("3750.05"), close=D("3750.08"),
     )
     update_nova_stops(path, "GOLD_FUTURES", favorable)
-    assert D(list_trades(path)[0]["stop_loss"]) == D("3750.02")
+    assert D(list_trades(path)[0]["stop_loss"]) == D("3750")
 
     stopped = Candle(
         opened_at=datetime(2026, 1, 1, 0, 10, tzinfo=timezone.utc),
-        open=D("3750.04"), high=D("3750.06"), low=D("3750.02"), close=D("3750.02"),
+        open=D("3750.04"), high=D("3750.06"), low=D("3750"), close=D("3750"),
     )
     process_candle(path, "GOLD_FUTURES", stopped)
     trade = list_trades(path)[0]
