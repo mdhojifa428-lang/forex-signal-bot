@@ -155,7 +155,7 @@ def test_nova_sequential_entry_cap_and_current_price(tmp_path):
         open=D("3760.25"), high=D("3760.45"), low=D("3760.20"), close=D("3760.40"),
     )
     process_candle(path, "GOLD_FUTURES", target)
-    assert create_nova_entry(path, signal, D("3761.00"))
+    assert create_nova_entry(path, replace(signal, candle_time=datetime(2026, 1, 1, 0, 10, tzinfo=timezone.utc)), D("3761.00"))
     assert len(list_trades(path)) == 2
 
 
