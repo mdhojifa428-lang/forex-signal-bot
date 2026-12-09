@@ -166,7 +166,7 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 max_concurrent_signals: int = 3,
                 daily_report_time: str = "21:00",
                 max_holding_bars: int = 48,
-                nova_paper_db_path: str = "data/nova_paper_trades.sqlite3") -> None:
+                nova_paper_db_path: str = "data/nova_150_campaign.sqlite3") -> None:
     if poll_seconds < 60:
         raise ValueError("poll interval must be at least 60 seconds")
     if timeframe not in SUPPORTED_TIMEFRAMES:
