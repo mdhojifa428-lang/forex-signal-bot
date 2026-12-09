@@ -88,9 +88,9 @@ def register_signal(
     with _connect(path) as db:
         cursor = db.execute("""
             INSERT OR IGNORE INTO paper_trades
-            (signal_key,symbol,direction,entry,stop_loss,tp1,tp2,tp3,created_at,
+            (signal_key,symbol,direction,entry,stop_loss,initial_risk,tp1,tp2,tp3,created_at,
              notification_status,notification_text,last_candle)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, (key, signal.symbol, signal.direction, str(signal.entry),
               str(signal.stop_loss), str(signal.risk_distance), *(str(x) for x in signal.take_profits),
               signal.generated_at.isoformat(),
