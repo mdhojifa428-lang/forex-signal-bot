@@ -126,6 +126,8 @@ trigger, and a 0.20 profit lock. Review it with
 `python -m forex_signal_bot --nova-performance`. Configure
 `NOVA_PAPER_DB_PATH` to change its location.
 
+Compare the AI-01 primary journal, NOVA campaign, and AI-02-proposed / AI-01-forward-tested Practice Strategy trials with `python -m forex_signal_bot --comparison-report`. This is an offline local-journal report; it does not start the monitor or fetch market data. The samples may differ in date range, symbols, and size, so it is not a controlled head-to-head test.
+
 The entry rules are experimental and are not reverse-engineered from the
 screenshots; they have not been established as profitable. Yahoo `GC=F` is
 Gold Futures, not spot XAUUSD, so identical numeric distances are not
