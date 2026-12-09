@@ -227,3 +227,68 @@ def test_nova_entry_notification_uses_real_line_breaks(tmp_path):
     message = pending[0]["notification_text"]
     assert "\n" in message
     assert "\\n" not in message
+
+
+
+def test_nova_campaign_closes_at_150_and_queues_final_report(tmp_path):
+    from datetime import timedelta
+    from forex_signal_bot.nova_scalping import (
+        NOVA_MAX_TRADES, create_nova_entry, nova_campaign_report,
+        process_nova_candle_with_notifications,
+    )
+    from forex_signal_bot.paper import list_pending_outcome_notifications, list_trades
+    from forex_signal_bot.quality import Candle
+
+    path = tmp_path / "nova-150-cap.sqlite"
+    base = sample()
+    first_time = base.candle_time
+
+    for index in range(NOVA_MAX_TRADES):
+        stamp = first_time + timedelta(minutes=5 * index)
+        signal = replace(base, generated_at=stamp, candle_time=stamp)
+        assert create_nova_entry(path, signal, D("3750"))
+        candle = Candle(
+            opened_at=stamp + timedelta(minutes=5),
+            open=D("3750"), high=D("3750.02"),
+            low=D("3749.84"), close=D("3749.90"),
+        )
+        process_nova_candle_with_notifications(path, "GOLD_FUTURES", candle)
+
+    report = nova_campaign_report(path)
+    assert report["total"] == NOVA_MAX_TRADES
+    assert report["closed"] == NOVA_MAX_TRADES
+    assert report["open"] == 0
+    assert report["complete"]
+    assert report["net_r"] == D("-150")
+    assert len(list_trades(path)) == NOVA_MAX_TRADES
+
+    next_stamp = first_time + timedelta(minutes=5 * NOVA_MAX_TRADES)
+    next_signal = replace(base, generated_at=next_stamp, candle_time=next_stamp)
+    assert not create_nova_entry(path, next_signal, D("3750"))
+
+    notices = list_pending_outcome_notifications(path, "GOLD_FUTURES")
+    final_reports = [item for item in notices if "NOVA 150-TRADE CAMPAIGN COMPLETE" in item["notification_text"]]
+    assert len(final_reports) == 1
+    assert "Total trades: 150" in final_reports[0]["notification_text"]
+    assert "Net result: -150.000R" in final_reports[0]["notification_text"]
+
+
+def test_nova_campaign_equal_tp_records_price_based_r(tmp_path):
+    from forex_signal_bot.nova_scalping import (
+        create_nova_entry, nova_campaign_report, process_nova_candle_with_notifications,
+    )
+    from forex_signal_bot.paper import list_trades
+    from forex_signal_bot.quality import Candle
+
+    path = tmp_path / "nova-equal-tp.sqlite"
+    assert create_nova_entry(path, sample(), D("3750"))
+    candle = Candle(
+        opened_at=datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc),
+        open=D("3750"), high=D("3750.21"), low=D("3749.95"), close=D("3750.10"),
+    )
+    process_nova_candle_with_notifications(path, "GOLD_FUTURES", candle)
+    trade = list_trades(path)[0]
+    expected = D("0.20") / D("0.15")
+    assert trade["status"] == "TP3_COMPLETE"
+    assert abs(D(trade["realized_r"]) - expected) < D("1e-25")
+    assert abs(nova_campaign_report(path)["net_r"] - expected) < D("1e-25")

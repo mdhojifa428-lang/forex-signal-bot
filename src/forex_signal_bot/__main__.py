@@ -127,6 +127,55 @@ def _print_practice_report(paper_db: str) -> None:
     print("Experimental paper results only; no live orders or profitability guarantee.")
 
 
+def _print_comparison_report(paper_db: str, nova_db: str) -> None:
+    """Compare separate primary, NOVA, and AI-01 practice-paper journals."""
+    primary = performance_report(paper_db)
+    nova = nova_campaign_report(nova_db)
+    practice = practice_report(paper_db)
+
+    def rate(value):
+        return "N/A" if value is None else f"{value:.1f}%"
+
+    def factor(value):
+        if value is None:
+            return "N/A"
+        return "infinite" if value.is_infinite() else f"{value:.2f}"
+
+    overall = primary["overall"]
+    print("STRATEGY COMPARISON — PAPER JOURNALS ONLY")
+    print("AI-01 primary signal engine")
+    print(f"  Closed: {overall['closed']} | Open: {primary['open']} | "
+          f"W/L/BE: {overall['wins']}/{overall['losses']}/{overall['breakeven']}")
+    average = "N/A" if overall["average_r"] is None else f"{overall['average_r']:+.3f}R"
+    print(f"  Win rate: {rate(overall['win_rate_pct'])} | Net: {overall['net_r']:+.3f}R | "
+          f"Average: {average} | "
+          f"Profit factor: {factor(overall['profit_factor'])} | "
+          f"Max drawdown: {overall['max_drawdown_r']:.3f}R")
+
+    print("NOVA independent GOLD_FUTURES campaign")
+    print(f"  Entries: {nova['total']}/{NOVA_MAX_TRADES} | "
+          f"Closed: {nova['closed']} | Open: {nova['open']}")
+    print(f"  W/L/BE: {nova['wins']}/{nova['losses']}/{nova['breakeven']} | "
+          f"Net: {nova['net_r']:+.3f}R | Complete: {'YES' if nova['complete'] else 'NO'}")
+
+    print("AI-02 proposed candidates / AI-01 forward Practice Strategy trials")
+    if not practice["candidates"]:
+        print("  No candidate trials recorded yet.")
+    for item in practice["candidates"]:
+        print(f"  {item['label']} | {item['symbol']} {item['timeframe']} | {item['status']}")
+        average = "N/A" if item["average_r"] is None else f"{item['average_r']:+.3f}R"
+        print(f"    Closed: {item['closed']} | Open: {item['open']} | "
+              f"W/L: {item['wins']}/{item['losses']} | "
+              f"Win rate: {rate(item['win_rate_pct'])} | Net: {item['net_r']:+.3f}R | "
+              f"Average: {average} | "
+              f"Profit factor: {factor(item['profit_factor'])}")
+    print(f"Pending Practice alerts: {practice['pending_alerts']} | "
+          f"Pending completion reports: {practice['pending_reports']}")
+    print("These journals may cover different periods, symbols, and sample sizes; "
+          "their results are not a controlled head-to-head test.")
+    print("All results are experimental paper estimates, not live account P/L or a profitability claim.")
+
+
 def _watchlist_from_env() -> tuple[str, ...]:
     raw = os.getenv("WATCHLIST_SYMBOLS", "").strip()
     if not raw:
@@ -163,6 +212,8 @@ def main(argv=None):
                       help="show completed NOVA scalping paper-trade performance")
     mode.add_argument("--practice-report", action="store_true",
                       help="show AI-02 candidate strategies and 14-day AI-01 paper results")
+    mode.add_argument("--comparison-report", action="store_true",
+                      help="compare AI-01, NOVA, and AI-02/AI-01 Practice Strategy paper journals")
     mode.add_argument("--status", action="store_true",
                       help="show local paper-trading and notification status without market requests")
     mode.add_argument("--research", metavar="SYMBOL",
@@ -221,6 +272,9 @@ def main(argv=None):
         return
     if args.practice_report:
         _print_practice_report(paper_db)
+        return
+    if args.comparison_report:
+        _print_comparison_report(paper_db, nova_paper_db)
         return
 
     try:

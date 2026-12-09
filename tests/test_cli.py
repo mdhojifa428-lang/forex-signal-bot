@@ -170,3 +170,28 @@ def test_practice_report_command_shows_empty_lab_without_market_scan(tmp_path, m
     output = capsys.readouterr().out
     assert "AI-02 / AI-01" in output
     assert "No Practice Strategy candidates yet." in output
+
+
+
+def test_comparison_report_compares_all_paper_journals_without_market_scan(tmp_path, monkeypatch, capsys):
+    paper_db = tmp_path / "paper.sqlite"
+    nova_db = tmp_path / "nova.sqlite"
+    monkeypatch.setattr(cli, "_load_dotenv", lambda: None)
+    monkeypatch.setenv("PAPER_DB_PATH", str(paper_db))
+    monkeypatch.setenv("NOVA_PAPER_DB_PATH", str(nova_db))
+    monkeypatch.setattr(
+        cli, "run_monitor",
+        lambda **kwargs: (_ for _ in ()).throw(AssertionError("market scan should not run")),
+    )
+
+    cli.main(["--comparison-report"])
+
+    output = capsys.readouterr().out
+    assert "STRATEGY COMPARISON" in output
+    assert "AI-01 primary signal engine" in output
+    assert "NOVA independent GOLD_FUTURES campaign" in output
+    assert "AI-02 proposed candidates" in output
+    assert "No candidate trials recorded yet." in output
+    assert "not a controlled head-to-head test" in output
+    assert paper_db.exists()
+    assert nova_db.exists()

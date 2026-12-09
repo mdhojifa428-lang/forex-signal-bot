@@ -164,9 +164,12 @@ def process_candle(
                 realized += remaining_fraction * direction_sign * (fill - entry) / risk_distance
                 status = "STOPPED"
             else:
+                risk_distance = D(row["initial_risk"] or abs(entry - stop))
+                direction_sign = D("1") if buy else D("-1")
                 while level < 3 and target_hit[level]:
+                    target = targets[level]
+                    realized += direction_sign * (target - entry) / risk_distance / D(3)
                     level += 1
-                    realized += D(level) / D(3)
                 if level == 3:
                     status = "TP3_COMPLETE"
 
@@ -273,8 +276,14 @@ def process_candle_with_notifications(path: str | Path, symbol: str, candle: Can
             old_level, new_level = int(previous["hit_level"]), int(current["hit_level"])
             for level in range(old_level + 1, min(new_level, 2) + 1):
                 prior_realized = D(previous["realized_r"])
+                entry = D(current["entry"])
+                risk_distance = D(current["initial_risk"] or abs(entry - D(current["stop_loss"])))
+                direction_sign = D("1") if current["direction"] == "BUY" else D("-1")
+                targets = (D(current["tp1"]), D(current["tp2"]), D(current["tp3"]))
                 level_gain = sum(
-                    (D(step) / D(3) for step in range(old_level + 1, level + 1)), D("0")
+                    (direction_sign * (targets[step - 1] - entry) / risk_distance / D(3)
+                     for step in range(old_level + 1, level + 1)),
+                    D("0"),
                 )
                 r_value = prior_realized + level_gain
                 text = (

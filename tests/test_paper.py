@@ -348,3 +348,58 @@ def test_sell_stop_gap_fills_at_bar_open(tmp_path):
     trade = list_trades(path)[0]
     assert trade["status"] == "STOPPED"
     assert D(trade["realized_r"]) == D("-3")
+
+
+
+def test_equal_price_targets_realize_actual_price_r_for_buy_and_sell(tmp_path):
+    from dataclasses import replace
+
+    for direction in ("BUY", "SELL"):
+        path = tmp_path / f"equal-target-{direction}.sqlite"
+        base = signal()
+        entry = D("3750")
+        risk = D("0.15")
+        target = D("3750.20") if direction == "BUY" else D("3749.80")
+        stop = D("3749.85") if direction == "BUY" else D("3750.15")
+        trade_signal = replace(
+            base, symbol="GOLD_FUTURES", direction=direction,
+            entry=entry, stop_loss=stop, risk_distance=risk,
+            take_profits=(target, target, target),
+        )
+        assert register_signal(path, trade_signal)
+        candle = Candle(
+            opened_at=datetime(2025, 1, 1, 0, 5, tzinfo=timezone.utc),
+            open=entry,
+            high=D("3750.21") if direction == "BUY" else D("3750.05"),
+            low=D("3749.95") if direction == "BUY" else D("3749.79"),
+            close=entry,
+        )
+        process_candle(path, "GOLD_FUTURES", candle)
+        trade = list_trades(path)[0]
+        expected = D("0.20") / D("0.15")
+        assert trade["status"] == "TP3_COMPLETE"
+        assert abs(D(trade["realized_r"]) - expected) < D("1e-25")
+
+
+def test_equal_target_progress_notification_uses_actual_target_r(tmp_path):
+    from dataclasses import replace
+    from forex_signal_bot.paper import (
+        list_pending_outcome_notifications, process_candle_with_notifications,
+    )
+
+    base = signal()
+    trade_signal = replace(
+        base, symbol="GOLD_FUTURES", entry=D("3750"),
+        stop_loss=D("3749.85"), risk_distance=D("0.15"),
+        take_profits=(D("3750.20"),) * 3,
+    )
+    path = tmp_path / "equal-target-notifications.sqlite"
+    assert register_signal(path, trade_signal)
+    candle = Candle(
+        opened_at=datetime(2025, 1, 1, 0, 5, tzinfo=timezone.utc),
+        open=D("3750"), high=D("3750.21"), low=D("3749.95"), close=D("3750.10"),
+    )
+    process_candle_with_notifications(path, "GOLD_FUTURES", candle)
+    notices = list_pending_outcome_notifications(path, "GOLD_FUTURES")
+    tp2 = next(item for item in notices if "TP2 reached" in item["notification_text"])
+    assert "+0.889 R" in tp2["notification_text"]
