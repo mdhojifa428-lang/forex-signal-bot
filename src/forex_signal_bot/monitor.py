@@ -24,6 +24,7 @@ from .practice_lab import (
 )
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal, explain_no_signal
 from .nova_scalping import create_nova_entry, process_nova_candle_with_notifications, update_nova_stops
+from .nova_entry import generate_nova_signal, explain_nova_no_signal
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
 
@@ -282,6 +283,26 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                     # Experimental research must never disable the primary signal engine.
                     log.warning("%s: Practice Strategy lab failed (%s)", symbol, type(exc).__name__)
 
+                # NOVA has its own independent GOLD_FUTURES entry engine.
+                # It does not depend on the primary AI-01/AI-02 or breakout signal.
+                if symbol == "GOLD_FUTURES":
+                    nova_signal = generate_nova_signal(
+                        symbol, candles, now=datetime.now(timezone.utc),
+                        timeframe=timeframe, max_candle_age_seconds=max_age,
+                    )
+                    if nova_signal is not None:
+                        if create_nova_entry(nova_paper_db_path, nova_signal, candles[-1].close):
+                            log.info("NOVA: opened independent %s paper entry at latest completed close",
+                                     nova_signal.direction)
+                            _deliver_pending(
+                                db_path=nova_paper_db_path, symbol=symbol,
+                                telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
+                            )
+                        else:
+                            log.info("NOVA: waiting for current trade to close or 150-entry cap reached")
+                    else:
+                        log.info("NOVA: no independent setup (%s)", explain_nova_no_signal(candles))
+
                 signal = generate_signal(
                     symbol, candles, now=datetime.now(timezone.utc), timeframe=timeframe,
                     max_candle_age_seconds=max_age,
@@ -304,17 +325,6 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
 
-                    # NOVA uses the confirmed BUY/SELL direction but enters at
-                    # the latest completed candle close. One trade at a time, max 150.
-                    if symbol == "GOLD_FUTURES":
-                        if create_nova_entry(nova_paper_db_path, signal, candles[-1].close):
-                            log.info("NOVA: opened sequential paper entry at latest candle close")
-                            _deliver_pending(
-                                db_path=nova_paper_db_path, symbol=symbol,
-                                telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                            )
-                        else:
-                            log.info("NOVA: waiting for current trade to close or 150-entry cap reached")
                 else:
                     log.info("%s: no signal (%s)", symbol, explain_no_signal(candles))
             except Exception as exc:

@@ -124,11 +124,15 @@ def update_nova_stops(path, symbol: str, candle) -> int:
             )
         """)
         rows = db.execute(
-            "SELECT id,direction,entry,stop_loss FROM paper_trades "
+            "SELECT id,direction,entry,stop_loss,last_candle FROM paper_trades "
             "WHERE symbol=? AND status='OPEN'",
             (symbol.upper(),),
         ).fetchall()
         for row in rows:
+            # Ignore candles at or before the entry candle when managing the stop.
+            candle_stamp = candle.opened_at.isoformat()
+            if row["last_candle"] and candle_stamp <= row["last_candle"]:
+                continue
             entry = D(row["entry"])
             best = max(entry, candle.high) if row["direction"] == "BUY" else min(entry, candle.low)
             state = db.execute(
