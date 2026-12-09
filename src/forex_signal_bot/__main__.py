@@ -172,7 +172,7 @@ def main(argv=None):
     token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
     paper_db = os.getenv("PAPER_DB_PATH", "data/paper_trades.sqlite3")
-    nova_paper_db = os.getenv("NOVA_PAPER_DB_PATH", "data/nova_paper_trades.sqlite3")
+    nova_paper_db = os.getenv("NOVA_PAPER_DB_PATH", "data/nova_150_campaign.sqlite3")
 
     if args.research:
         timeframe = _timeframe_from_env()
