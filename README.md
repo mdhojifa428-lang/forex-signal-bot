@@ -114,18 +114,23 @@ The launcher creates `.venv` if needed, installs the local project, checks that 
 
 ## NOVA-style scalping paper experiment
 
-An isolated NOVA-style experiment runs only for the existing Yahoo Gold Futures
-watchlist symbol (`GOLD_FUTURES`). It reuses the primary confirmed signal
-direction and changes only the exit model: fixed 0.15 price-unit stop/target,
-then a stop lock at entry +/-0.02 after a favorable 0.10 move. The separate
-journal defaults to `data/nova_paper_trades.sqlite3` and can be reviewed
-with `python -m forex_signal_bot --nova-performance`. Configure
+An isolated NOVA-style experiment runs only for the Yahoo Gold Futures
+watchlist symbol (`GOLD_FUTURES`). NOVA has its own independent closed-candle
+trend/momentum entry engine; it does not depend on the primary signal engine's
+20-candle breakout and does not change AI-01 or AI-02. BUY requires EMA20 above
+EMA50 with rising EMA20, RSI 54–70, and a bullish candle closing above the prior
+close. SELL mirrors those conditions with RSI 30–46. Both sides use a minimum
+EMA separation and ATR-based extension/range guards. The separate 150-entry
+journal uses fixed 0.15 stop and 0.20 target distances, a 0.10 breakeven
+trigger, and a 0.20 profit lock. Review it with
+`python -m forex_signal_bot --nova-performance`. Configure
 `NOVA_PAPER_DB_PATH` to change its location.
 
-This is not a reverse-engineering of NOVA's entry logic: the screenshots do
-not show how entries were selected. Yahoo `GC=F` is Gold Futures, not spot
-XAUUSD, so identical numeric distances are not guaranteed to have identical
-broker meaning. The experiment is paper-only and does not place orders.
+The entry rules are experimental and are not reverse-engineered from the
+screenshots; they have not been established as profitable. Yahoo `GC=F` is
+Gold Futures, not spot XAUUSD, so identical numeric distances are not
+guaranteed to have identical broker meaning. The experiment is paper-only
+and does not place orders.
 
 ## AI-01 / AI-02 Practice Strategy lab
 
