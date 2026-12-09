@@ -1,5 +1,9 @@
 # NOVA sequential scalping campaign (paper only)
 
+## Campaign journal isolation
+
+The default campaign database is `data/nova_150_campaign_v2.sqlite3`. Earlier NOVA journals are intentionally left untouched and are not imported: historical entries may contain stops/targets recorded by older code and must not be mixed into a clean 150-entry forward-paper sample. If `NOVA_PAPER_DB_PATH` is explicitly set in `.env` or the process environment, that custom path takes precedence; update it to the v2 path to start the clean campaign. The old `data/nova_150_campaign.sqlite3` file is preserved for historical inspection.
+
 ## Strategy settings
 
 - Direction: NOVA-only independent trend/momentum continuation engine on GOLD_FUTURES. BUY uses EMA20 above EMA50 with rising EMA20, RSI 54–70, and a bullish candle closing above the previous close. SELL mirrors this with EMA20 below EMA50, falling EMA20, RSI 30–46, and a bearish close below the previous close. Both sides require minimum EMA separation, limit distance from EMA20 to 1.25 ATR, and reject candles wider than 1.80 ATR. It does not require the primary engine's 20-candle breakout or close beyond EMA20. AI-01, AI-02, and the primary signal engine are unchanged.
