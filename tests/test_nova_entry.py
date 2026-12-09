@@ -29,6 +29,9 @@ def make_candles(direction="up", count=80):
 
 def test_nova_independent_engine_generates_buy_without_primary_breakout():
     candles = make_candles("up")
+    # Keep a prior wick above the latest close: NOVA must not need a breakout.
+    prior = candles[-2]
+    candles[-2] = Candle(prior.opened_at, prior.open, prior.high + D("1"), prior.low, prior.close)
     signal = generate_nova_signal(
         "GOLD_FUTURES", candles,
         now=candles[-1].opened_at + timedelta(seconds=1),
