@@ -94,3 +94,28 @@ def test_paper_stop_is_tightened_and_persisted_after_trigger(tmp_path):
     )
     assert update_nova_stops(path, "GOLD_FUTURES", candle) == 1
     assert D(list_trades(path)[0]["stop_loss"]) == D("3750.02")
+
+
+
+def test_trailing_stop_result_uses_original_risk_distance(tmp_path):
+    from forex_signal_bot.nova_scalping import update_nova_stops
+    from forex_signal_bot.paper import list_trades, process_candle, register_signal
+    from forex_signal_bot.quality import Candle
+
+    path = tmp_path / "nova-risk.sqlite"
+    assert register_signal(path, build_nova_signal(sample()))
+    favorable = Candle(
+        opened_at=datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc),
+        open=D("3750"), high=D("3750.10"), low=D("3750.05"), close=D("3750.08"),
+    )
+    update_nova_stops(path, "GOLD_FUTURES", favorable)
+    assert D(list_trades(path)[0]["stop_loss"]) == D("3750.02")
+
+    stopped = Candle(
+        opened_at=datetime(2026, 1, 1, 0, 10, tzinfo=timezone.utc),
+        open=D("3750.04"), high=D("3750.06"), low=D("3750.02"), close=D("3750.02"),
+    )
+    process_candle(path, "GOLD_FUTURES", stopped)
+    trade = list_trades(path)[0]
+    assert trade["status"] == "STOPPED"
+    assert abs(D(trade["realized_r"]) - D("0.1333333333333333333333333333")) < D("1e-25")
