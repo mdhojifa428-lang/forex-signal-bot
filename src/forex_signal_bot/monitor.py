@@ -234,14 +234,17 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
                     if symbol == "GOLD_FUTURES":
-                        # Tighten first, then process this OHLC bar. If the same
-                        # bar also crosses the newly locked stop, the journal
-                        # conservatively records stop-first ambiguity.
-                        update_nova_stops(nova_paper_db_path, symbol, candle)
+                        # Resolve this candle against the stop that existed
+                        # before the candle. OHLC data cannot tell us whether
+                        # its high or low happened first, so never use this
+                        # candle's high to tighten a stop before testing its low.
                         process_nova_candle_with_notifications(
                             nova_paper_db_path, symbol, candle,
                             max_holding_bars=max_holding_bars,
                         )
+                        # A surviving trade's tightened stop applies from the
+                        # next completed candle onward.
+                        update_nova_stops(nova_paper_db_path, symbol, candle)
                         _deliver_outcomes(
                             db_path=nova_paper_db_path, symbol=symbol,
                             telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,

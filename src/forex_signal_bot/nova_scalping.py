@@ -97,13 +97,13 @@ def create_nova_entry(path: str | Path, signal: Signal, current_price: Decimal) 
     nova_signal = build_nova_signal(replace(signal, entry=current_price))
     number = len(trades) + 1
     message = (
-        f"NOVA SCALPING — PAPER ENTRY {number}/{NOVA_MAX_TRADES}\\n"
-        f"{nova_signal.symbol} | {nova_signal.direction}\\n"
-        f"Entry: {nova_signal.entry}\\n"
-        f"Stop Loss: {nova_signal.stop_loss} (0.15)\\n"
-        f"Take Profit: {nova_signal.take_profits[0]} (0.20)\\n"
-        "BE trigger: 0.10 | Profit lock: 0.20\\n"
-        "Sequential mode: next entry only after this trade closes.\\n"
+        f"NOVA SCALPING — PAPER ENTRY {number}/{NOVA_MAX_TRADES}\n"
+        f"{nova_signal.symbol} | {nova_signal.direction}\n"
+        f"Entry: {nova_signal.entry}\n"
+        f"Stop Loss: {nova_signal.stop_loss} (0.15)\n"
+        f"Take Profit: {nova_signal.take_profits[0]} (0.20)\n"
+        "BE trigger: 0.10 | Profit lock: 0.20\n"
+        "Sequential mode: next entry only after this trade closes.\n"
         "Paper only; Yahoo GC=F Gold Futures proxy, not broker XAUUSD."
     )
     return register_signal(path, nova_signal, notification_text=message)
@@ -187,11 +187,11 @@ def process_nova_candle_with_notifications(
             breakeven = len(values) - wins - losses
             total = db.execute("SELECT COUNT(*) FROM paper_trades").fetchone()[0]
             text = (
-                f"NOVA {outcome} — Trade {trade_id}\\n"
-                f"{symbol.upper()} {current['direction']} | Entry: {current['entry']}\\n"
-                f"Exit result: {result:+.3f}R\\n"
-                f"Campaign closed: {len(values)}/{NOVA_MAX_TRADES}\\n"
-                f"Win: {wins} | Loss: {losses} | Breakeven: {breakeven}\\n"
+                f"NOVA {outcome} — Trade {trade_id}\n"
+                f"{symbol.upper()} {current['direction']} | Entry: {current['entry']}\n"
+                f"Exit result: {result:+.3f}R\n"
+                f"Campaign closed: {len(values)}/{NOVA_MAX_TRADES}\n"
+                f"Win: {wins} | Loss: {losses} | Breakeven: {breakeven}\n"
                 "Paper result only; not live account P/L."
             )
             db.execute(
@@ -224,10 +224,10 @@ def process_nova_candle_with_notifications(
             if not queued:
                 net = sum(values, D("0"))
                 report = (
-                    "NOVA 150-TRADE CAMPAIGN COMPLETE\\n"
-                    f"Total trades: {len(values)}\\n"
-                    f"WIN: {wins} | LOSS: {losses} | BREAKEVEN: {breakeven}\\n"
-                    f"Net result: {net:+.3f}R\\n"
+                    "NOVA 150-TRADE CAMPAIGN COMPLETE\n"
+                    f"Total trades: {len(values)}\n"
+                    f"WIN: {wins} | LOSS: {losses} | BREAKEVEN: {breakeven}\n"
+                    f"Net result: {net:+.3f}R\n"
                     "Paper research only; no broker orders were placed."
                 )
                 db.execute(

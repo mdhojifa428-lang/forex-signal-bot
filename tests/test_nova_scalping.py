@@ -187,3 +187,43 @@ def test_nova_stop_manager_ignores_pre_entry_candles(tmp_path):
     )
     assert update_nova_stops(path, "GOLD_FUTURES", earlier) == 0
     assert D(list_trades(path)[0]["stop_loss"]) == D("3749.85")
+
+
+
+def test_same_candle_high_cannot_retroactively_move_stop_before_low(tmp_path):
+    from forex_signal_bot.nova_scalping import (
+        process_nova_candle_with_notifications, update_nova_stops,
+    )
+    from forex_signal_bot.paper import list_trades, register_signal
+    from forex_signal_bot.quality import Candle
+
+    path = tmp_path / "nova-same-candle-order.sqlite"
+    assert register_signal(path, build_nova_signal(sample()))
+    ambiguous = Candle(
+        opened_at=datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc),
+        open=D("3750.00"), high=D("3750.10"),
+        low=D("3749.84"), close=D("3750.02"),
+    )
+
+    # Process against the pre-existing 3749.85 stop first; only then update
+    # stops for trades that survived the candle.
+    process_nova_candle_with_notifications(path, "GOLD_FUTURES", ambiguous)
+    update_nova_stops(path, "GOLD_FUTURES", ambiguous)
+
+    trade = list_trades(path)[0]
+    assert trade["status"] == "STOPPED"
+    assert D(trade["realized_r"]) == D("-1")
+
+
+
+def test_nova_entry_notification_uses_real_line_breaks(tmp_path):
+    from forex_signal_bot.nova_scalping import create_nova_entry
+    from forex_signal_bot.paper import list_pending_notifications
+
+    path = tmp_path / "nova-notification-format.sqlite"
+    assert create_nova_entry(path, sample(), D("3750"))
+    pending = list_pending_notifications(path, "GOLD_FUTURES")
+    assert len(pending) == 1
+    message = pending[0]["notification_text"]
+    assert "\n" in message
+    assert "\\n" not in message
