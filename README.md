@@ -112,6 +112,21 @@ bash run-termux.sh
 
 The launcher creates `.venv` if needed, installs the local project, checks that both Telegram settings are present without displaying them, and starts periodic signal monitoring. Stop it with Ctrl+C. The launcher does not place broker orders.
 
+## NOVA-style scalping paper experiment
+
+An isolated NOVA-style experiment runs only for the existing Yahoo Gold Futures
+watchlist symbol (`GOLD_FUTURES`). It reuses the primary confirmed signal
+direction and changes only the exit model: fixed 0.15 price-unit stop/target,
+then a stop lock at entry +/-0.02 after a favorable 0.10 move. The separate
+journal defaults to `data/nova_paper_trades.sqlite3` and can be reviewed
+with `python -m forex_signal_bot --nova-performance`. Configure
+`NOVA_PAPER_DB_PATH` to change its location.
+
+This is not a reverse-engineering of NOVA's entry logic: the screenshots do
+not show how entries were selected. Yahoo `GC=F` is Gold Futures, not spot
+XAUUSD, so identical numeric distances are not guaranteed to have identical
+broker meaning. The experiment is paper-only and does not place orders.
+
 ## AI-01 / AI-02 Practice Strategy lab
 
 The monitor runs a separate, experimental research loop. AI-02 is a deterministic candidate proposer that compares bounded breakout-window variants using market-regime context; AI-01 evaluates each candidate in an isolated forward-only paper journal. New candidates generate a visibly labelled **PRACTICE STRATEGY** Telegram alert, run for 14 calendar days, and produce a Telegram completion report. Both proposal alerts and completion reports use retryable outboxes. Trials with fewer than 30 closed trades are marked insufficient sample. Candidates are never automatically promoted and no broker orders are placed.
