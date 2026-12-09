@@ -316,26 +316,6 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         else:
                             log.info("NOVA: waiting for current trade to close or 150-entry cap reached")
                 else:
-                            nova_signal = build_nova_signal(signal)
-                            nova_message = (
-                                "NOVA SCALPING — PAPER EXPERIMENT\\n"
-                                + format_signal(nova_signal)
-                                + "\\nFixed SL/TP: 0.15 price units | BE trigger: 0.10 | "
-                                  "profit lock: 0.02"
-                            )
-                            if register_signal(
-                                nova_paper_db_path, nova_signal,
-                                notification_text=nova_message,
-                            ):
-                                log.info("New NOVA paper candidate: %s %s %s",
-                                         symbol, nova_signal.direction, timeframe)
-                            else:
-                                log.info("NOVA %s: duplicate candidate already journaled", symbol)
-                            _deliver_pending(
-                                db_path=nova_paper_db_path, symbol=symbol,
-                                telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                            )
-                else:
                     log.info("%s: no signal (%s)", symbol, explain_no_signal(candles))
             except Exception as exc:
                 log.warning("%s: scan/notification failed (%s)", symbol, type(exc).__name__)
