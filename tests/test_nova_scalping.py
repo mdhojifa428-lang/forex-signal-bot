@@ -76,3 +76,21 @@ def test_nova_rejects_invalid_distances(distance):
 def test_nova_rejects_unknown_direction():
     with pytest.raises(ValueError, match="direction"):
         build_nova_signal(replace(sample(), direction="SIDEWAYS"))
+
+
+
+def test_paper_stop_is_tightened_and_persisted_after_trigger(tmp_path):
+    from forex_signal_bot.nova_scalping import update_nova_stops
+    from forex_signal_bot.paper import list_trades, register_signal
+    from forex_signal_bot.quality import Candle
+
+    path = tmp_path / "nova.sqlite"
+    nova = build_nova_signal(sample())
+    assert register_signal(path, nova)
+    candle = Candle(
+        opened_at=datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc),
+        open=D("3750.00"), high=D("3750.10"),
+        low=D("3749.95"), close=D("3750.08"),
+    )
+    assert update_nova_stops(path, "GOLD_FUTURES", candle) == 1
+    assert D(list_trades(path)[0]["stop_loss"]) == D("3750.02")
