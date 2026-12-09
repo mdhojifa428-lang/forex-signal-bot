@@ -38,6 +38,7 @@ def initialize(path: str | Path) -> None:
                 direction TEXT NOT NULL,
                 entry TEXT NOT NULL,
                 stop_loss TEXT NOT NULL,
+                initial_risk TEXT NOT NULL DEFAULT '',
                 tp1 TEXT NOT NULL,
                 tp2 TEXT NOT NULL,
                 tp3 TEXT NOT NULL,
@@ -55,6 +56,13 @@ def initialize(path: str | Path) -> None:
         # Migrate journals created by earlier releases. Existing historical
         # trades are marked SENT so upgrading never broadcasts old signals.
         columns = {row["name"] for row in db.execute("PRAGMA table_info(paper_trades)")}
+        if "initial_risk" not in columns:
+            db.execute("ALTER TABLE paper_trades ADD COLUMN initial_risk TEXT NOT NULL DEFAULT ''")
+            for row in db.execute("SELECT id,entry,stop_loss FROM paper_trades").fetchall():
+                db.execute(
+                    "UPDATE paper_trades SET initial_risk=? WHERE id=?",
+                    (str(abs(D(row["entry"]) - D(row["stop_loss"]))), row["id"]),
+                )
         if "bars_held" not in columns:
             db.execute("ALTER TABLE paper_trades ADD COLUMN bars_held INTEGER NOT NULL DEFAULT 0")
         if "closed_at" not in columns:
@@ -84,7 +92,7 @@ def register_signal(
              notification_status,notification_text,last_candle)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
         """, (key, signal.symbol, signal.direction, str(signal.entry),
-              str(signal.stop_loss), *(str(x) for x in signal.take_profits),
+              str(signal.stop_loss), str(signal.risk_distance), *(str(x) for x in signal.take_profits),
               signal.generated_at.isoformat(),
               'PENDING' if notification_text else 'SENT', notification_text,
               signal.candle_time.isoformat()))
@@ -149,7 +157,7 @@ def process_candle(
             # If stop and a remaining target are touched in one bar, assume stop first.
             if stop_hit:
                 # A gap through the stop is filled at the first available bar open.
-                risk_distance = abs(entry - stop)
+                risk_distance = D(row["initial_risk"] or abs(entry - stop))
                 direction_sign = D("1") if buy else D("-1")
                 fill = min(stop, candle.open) if buy else max(stop, candle.open)
                 remaining_fraction = D(3 - level) / D(3)
@@ -163,7 +171,7 @@ def process_candle(
                     status = "TP3_COMPLETE"
 
             if status == "OPEN" and bars_held >= max_holding_bars:
-                risk = abs(entry - stop)
+                risk = D(row["initial_risk"] or abs(entry - stop))
                 remaining = 3 - level
                 if remaining:
                     close_r = (candle.close - entry) / risk if buy else (entry - candle.close) / risk
