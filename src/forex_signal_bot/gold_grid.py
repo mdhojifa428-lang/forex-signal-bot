@@ -52,10 +52,44 @@ def initialize(path: str | Path) -> None:
                 result_points TEXT NOT NULL DEFAULT '0'
             )
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS gold_grid_notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_key TEXT NOT NULL UNIQUE,
+                message TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING'
+            )
+        """)
         db.execute(
             "INSERT OR IGNORE INTO gold_grid_state(id,point_size) VALUES(1,?)",
             (str(D(str("0.01"))),),
         )
+
+
+def _queue_notification(db, event_key: str, message: str) -> None:
+    db.execute(
+        "INSERT OR IGNORE INTO gold_grid_notifications(event_key,message) VALUES(?,?)",
+        (event_key, message),
+    )
+
+
+def list_pending_notifications(path: str | Path) -> list[dict]:
+    initialize(path)
+    with _connect(path) as db:
+        return [dict(row) for row in db.execute(
+            "SELECT id,event_key,message FROM gold_grid_notifications "
+            "WHERE status='PENDING' ORDER BY id"
+        ).fetchall()]
+
+
+def mark_notification_sent(path: str | Path, notification_id: int) -> bool:
+    initialize(path)
+    with _connect(path) as db:
+        cursor = db.execute(
+            "UPDATE gold_grid_notifications SET status='SENT' WHERE id=? AND status='PENDING'",
+            (notification_id,),
+        )
+        return cursor.rowcount == 1
 
 
 def _valid_positive(value: Decimal, label: str) -> None:
@@ -117,10 +151,25 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
                     """, (int(result == "WIN"), int(result == "LOSS"), str(current_net)))
                     closed = 1
                     state = db.execute("SELECT * FROM gold_grid_state WHERE id=1").fetchone()
+                    _queue_notification(
+                        db, f"GRID:{trade['entry_number']}:CLOSED",
+                        f"GOLD GRID PAPER — {result} | Trade {trade['entry_number']}/{MAX_TRADES}\\n"
+                        f"{trade['direction']} | Entry {trade['entry']} | Exit {exit_price}\\n"
+                        f"Result: {points:+} points | WIN {state['wins']} / LOSS {state['losses']}\\n"
+                        f"Net campaign: {D(state['net_points']):+} points. Paper only; no broker order."
+                    )
                     if state["entries"] < MAX_TRADES:
                         _set_next_grid(db, candle.close, point)
                     else:
                         db.execute("UPDATE gold_grid_state SET mode='COMPLETE' WHERE id=1")
+                        _queue_notification(
+                            db, "GRID:150:FINAL",
+                            f"GOLD GRID 150-ENTRY CAMPAIGN COMPLETE\\n"
+                            f"WIN {state['wins']} | LOSS {state['losses']} | "
+                            f"BREAKEVEN {state['breakeven']}\\n"
+                            f"Net result: {D(state['net_points']):+} broker points. "
+                            "Paper only; not account-currency P/L."
+                        )
                     mode = "WAITING"
 
         if mode == "WAITING" and not closed:
@@ -154,6 +203,12 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
                             UPDATE gold_grid_state SET mode='OPEN', entries=?, buy_pending=NULL,
                                 sell_pending=NULL WHERE id=1
                         """, (number,))
+                        _queue_notification(
+                            db, f"GRID:{number}:OPEN",
+                            f"GOLD GRID PAPER ENTRY {number}/{MAX_TRADES}\\n"
+                            f"{direction} | Entry {entry} | SL {sl} | TP {tp}\\n"
+                            f"Fixed lot setting: {FIXED_LOT}. Paper only; no broker order."
+                        )
                         opened = 1
 
         db.execute("UPDATE gold_grid_state SET last_candle=? WHERE id=1", (stamp,))
