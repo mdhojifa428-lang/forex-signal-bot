@@ -94,7 +94,7 @@ def _poll_gold_grid_controls(*, token: str, allowed_chat_id: str,
                 else:
                     reply = (
                         f"GOLD GRID SCALPING STARTED — resuming at entry "
-                        f"{result['entries'] + 1}/150. Existing results are preserved.\\n"
+                        f"{result['entries'] + 1}/150. Existing results are preserved.\n"
                         "Paper only; no broker orders. The monitor must remain running."
                     )
                 send_message(token, allowed_chat_id, reply)
@@ -240,7 +240,7 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
     if telegram_token and telegram_chat_id and not once:
         send_message(
             telegram_token, telegram_chat_id,
-            "NAFI GOLD GRID CONTROL\\nPress the button to start or resume the 150-entry paper campaign.",
+            "NAFI GOLD GRID CONTROL\nPress the button to start or resume the 150-entry paper campaign.",
             reply_markup={"inline_keyboard": [[{"text": "START GOLD SCALPING", "callback_data": "gold_grid_start"}]]},
         )
     while True:
