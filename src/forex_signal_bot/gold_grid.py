@@ -198,7 +198,7 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
         ).fetchone()
         if trade:
             if stamp <= trade["entry_time"]:
-                return {"opened": 0, "closed": 0, "duplicate": True}
+                return {"opened": 0, "closed": 0, "ambiguous": 0, "duplicate": True}
             is_buy = trade["direction"] == "BUY"
             stop = D(trade["stop_loss"])
             target = D(trade["take_profit"])
