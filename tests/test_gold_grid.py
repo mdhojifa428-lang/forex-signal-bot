@@ -1,0 +1,75 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal as D
+
+from forex_signal_bot.gold_grid import campaign_report, process_candle
+from forex_signal_bot.quality import Candle
+
+
+def bar(minute, *, open="3000", high="3000", low="3000", close="3000"):
+    return Candle(
+        opened_at=datetime(2026, 1, 1, 0, minute, tzinfo=timezone.utc),
+        open=D(open), high=D(high), low=D(low), close=D(close),
+    )
+
+
+def test_grid_places_two_sides_then_buy_oco_and_tp(tmp_path):
+    db = tmp_path / "grid.sqlite"
+    assert process_candle(db, bar(0))["opened"] == 0  # arm first grid at close
+    assert process_candle(db, bar(1, high="3000.11", low="3000.02"))["opened"] == 1
+    # 10 points * 0.01 = 0.10; BUY entry 3000.10, TP 3000.20, SL 3000.05.
+    assert process_candle(db, bar(2, high="3000.21", low="3000.08"))["closed"] == 1
+    report = campaign_report(db)
+    assert report["entries"] == 1
+    assert report["wins"] == 1
+    assert report["losses"] == 0
+    assert report["net_points"] == D("10")
+    assert report["open"] == 0
+
+
+def test_grid_sell_stop_loss_is_counted(tmp_path):
+    db = tmp_path / "grid.sqlite"
+    process_candle(db, bar(0))
+    assert process_candle(db, bar(1, low="2999.89", high="2999.98"))["opened"] == 1
+    assert process_candle(db, bar(2, high="2999.96", low="2999.80"))["closed"] == 1
+    report = campaign_report(db)
+    assert report["losses"] == 1
+    assert report["net_points"] == D("-5")
+
+
+def test_both_pending_sides_in_one_ohlc_bar_are_skipped(tmp_path):
+    db = tmp_path / "grid.sqlite"
+    process_candle(db, bar(0))
+    result = process_candle(db, bar(1, high="3000.11", low="2999.89"))
+    assert result["ambiguous"] == 1
+    report = campaign_report(db)
+    assert report["entries"] == 0
+    assert report["ambiguous_bars"] == 1
+
+
+def test_close_bar_does_not_reenter_until_next_candle(tmp_path):
+    db = tmp_path / "grid.sqlite"
+    process_candle(db, bar(0))
+    process_candle(db, bar(1, high="3000.11", low="3000.02"))
+    result = process_candle(db, bar(2, high="3000.21", low="3000.08"))
+    assert result["closed"] == 1
+    assert result["opened"] == 0
+
+
+def test_duplicate_candle_is_idempotent(tmp_path):
+    db = tmp_path / "grid.sqlite"
+    candle = bar(0)
+    process_candle(db, candle)
+    result = process_candle(db, candle)
+    assert result["duplicate"] is True
+    assert campaign_report(db)["entries"] == 0
+
+
+def test_point_size_cannot_change_mid_campaign(tmp_path):
+    db = tmp_path / "grid.sqlite"
+    process_candle(db, bar(0), point_size=D("0.01"))
+    try:
+        process_candle(db, bar(1), point_size=D("0.001"))
+    except ValueError as exc:
+        assert "point_size differs" in str(exc)
+    else:
+        raise AssertionError("point-size change should require a fresh campaign DB")
