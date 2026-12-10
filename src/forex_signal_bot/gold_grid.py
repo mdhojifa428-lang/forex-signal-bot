@@ -270,7 +270,9 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
                             db, f"GRID:{number}:OPEN",
                             f"GOLD GRID PAPER ENTRY {number}/{MAX_TRADES}\n"
                             f"{direction} | Entry {entry} | SL {sl} | TP {tp}\n"
-                            f"Fixed lot setting: {FIXED_LOT}. Paper only; no broker order."
+                            f"WIN {state['wins']} | LOSS {state['losses']} | "
+                            f"Net {D(state['net_points']):+} points. "
+                            "Paper only; no broker order."
                         )
                         opened = 1
 
