@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal as D
 
-from forex_signal_bot.gold_grid import campaign_report, list_pending_notifications, process_candle
+from forex_signal_bot.gold_grid import campaign_report, list_pending_notifications, process_candle, start_campaign
 from forex_signal_bot.quality import Candle
 
 
@@ -142,3 +142,46 @@ def test_start_button_refuses_completed_campaign(tmp_path):
         process_candle(db, bar(minute, high="3000.21", low="3000.08"))
         minute += 1
     assert start_campaign(db) == {"started": False, "entries": 150, "complete": True}
+
+
+def test_start_campaign_opens_immediate_market_entry_and_preserves_previous_results(tmp_path):
+    db = tmp_path / "grid-immediate.sqlite"
+    process_candle(db, bar(0))
+    process_candle(db, bar(1, high="3000.11", low="3000.02"))
+    process_candle(db, bar(2, high="3000.21", low="3000.08"))
+    before = campaign_report(db)
+    assert before["entries"] == 1
+    assert before["wins"] == 1
+
+    result = start_campaign(db, bar(3, open="3000.00", close="3000.05"))
+    after = campaign_report(db)
+    assert result["entries"] == 2
+    assert result["entry"]["entry_number"] == 2
+    assert result["entry"]["direction"] == "BUY"
+    assert result["entry"]["entry"] == "3000.05"
+    assert after["entries"] == 2
+    assert after["wins"] == 1
+    assert after["open"] == 1
+    assert after["active"] is True
+    assert after["net_points"] == before["net_points"]
+    assert after["trades"][-1]["result"] == "OPEN"
+
+
+def test_start_campaign_uses_latest_candle_direction_for_sell(tmp_path):
+    db = tmp_path / "grid-sell-start.sqlite"
+    result = start_campaign(db, bar(10, open="3000.10", close="3000.00"))
+    assert result["entry"]["direction"] == "SELL"
+    assert result["entry"]["stop_loss"] == "3000.05"
+    assert result["entry"]["take_profit"] == "2999.90"
+
+
+def test_start_campaign_does_not_create_second_entry_when_one_is_open(tmp_path):
+    db = tmp_path / "grid-already-open.sqlite"
+    first = start_campaign(db, bar(1, open="3000.00", close="3000.05"))
+    second = start_campaign(db, bar(2, open="3000.00", close="3000.10"))
+    report = campaign_report(db)
+    assert first["entries"] == 1
+    assert second["already_open"] is True
+    assert second["entry"]["entry_number"] == 1
+    assert report["entries"] == 1
+    assert report["open"] == 1
