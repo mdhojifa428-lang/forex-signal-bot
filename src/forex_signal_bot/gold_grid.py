@@ -35,7 +35,8 @@ def initialize(path: str | Path) -> None:
                 losses INTEGER NOT NULL DEFAULT 0,
                 breakeven INTEGER NOT NULL DEFAULT 0,
                 ambiguous_bars INTEGER NOT NULL DEFAULT 0,
-                net_points TEXT NOT NULL DEFAULT '0'
+                net_points TEXT NOT NULL DEFAULT '0',
+                active INTEGER NOT NULL DEFAULT 0
             )
         """)
         db.execute("""
@@ -60,10 +61,31 @@ def initialize(path: str | Path) -> None:
                 status TEXT NOT NULL DEFAULT 'PENDING'
             )
         """)
+        columns = {row[1] for row in db.execute("PRAGMA table_info(gold_grid_state)")}
+        if "active" not in columns:
+            db.execute("ALTER TABLE gold_grid_state ADD COLUMN active INTEGER NOT NULL DEFAULT 0")
         db.execute(
             "INSERT OR IGNORE INTO gold_grid_state(id,point_size) VALUES(1,?)",
             (str(D(str("0.01"))),),
         )
+
+
+def start_campaign(path: str | Path) -> dict:
+    """Resume the existing campaign from its next entry; never reset prior results."""
+    initialize(path)
+    with _connect(path) as db:
+        state = db.execute("SELECT * FROM gold_grid_state WHERE id=1").fetchone()
+        if state["mode"] == "COMPLETE" or int(state["entries"]) >= MAX_TRADES:
+            return {"started": False, "entries": int(state["entries"]), "complete": True}
+        db.execute("UPDATE gold_grid_state SET active=1 WHERE id=1")
+        return {"started": True, "entries": int(state["entries"]), "complete": False}
+
+
+def campaign_is_active(path: str | Path) -> bool:
+    initialize(path)
+    with _connect(path) as db:
+        row = db.execute("SELECT active FROM gold_grid_state WHERE id=1").fetchone()
+        return bool(row["active"])
 
 
 def _queue_notification(db, event_key: str, message: str) -> None:
@@ -161,7 +183,7 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
                     if state["entries"] < MAX_TRADES:
                         _set_next_grid(db, candle.close, point)
                     else:
-                        db.execute("UPDATE gold_grid_state SET mode='COMPLETE' WHERE id=1")
+                        db.execute("UPDATE gold_grid_state SET mode='COMPLETE', active=0 WHERE id=1")
                         _queue_notification(
                             db, "GRID:150:FINAL",
                             f"GOLD GRID 150-ENTRY CAMPAIGN COMPLETE\n"
@@ -231,6 +253,7 @@ def campaign_report(path: str | Path) -> dict:
         "wins": wins, "losses": losses, "breakeven": breakeven,
         "net_points": net, "ambiguous_bars": int(state["ambiguous_bars"]),
         "complete": state["mode"] == "COMPLETE",
+        "active": bool(state["active"]),
         "point_size": D(state["point_size"]), "fixed_lot": FIXED_LOT,
         "trades": [dict(row) for row in rows],
     }
