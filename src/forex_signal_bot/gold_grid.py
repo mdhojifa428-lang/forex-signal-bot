@@ -188,9 +188,9 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
                 raise ValueError("point_size differs from the existing campaign; use a new DB for a new specification")
             db.execute("UPDATE gold_grid_state SET point_size=? WHERE id=1", (str(point_size),))
         if not state["active"]:
-            return {"opened": 0, "closed": 0, "duplicate": False, "inactive": True}
+            return {"opened": 0, "closed": 0, "ambiguous": 0, "duplicate": False, "inactive": True}
         if state["last_candle"] and stamp <= state["last_candle"]:
-            return {"opened": 0, "closed": 0, "duplicate": True}
+            return {"opened": 0, "closed": 0, "ambiguous": 0, "duplicate": True}
 
         state = db.execute("SELECT * FROM gold_grid_state WHERE id=1").fetchone()
         trade = db.execute(
@@ -259,7 +259,7 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
         db.execute("UPDATE gold_grid_state SET last_candle=? WHERE id=1", (stamp,))
         if opened:
             db.execute("UPDATE gold_grid_state SET last_candle=? WHERE id=1", (stamp,))
-    return {"opened": opened, "closed": closed, "duplicate": False}
+    return {"opened": opened, "closed": closed, "ambiguous": 0, "duplicate": False}
 
 
 def campaign_report(path: str | Path) -> dict:
