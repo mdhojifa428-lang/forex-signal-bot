@@ -285,23 +285,23 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
         )
     while True:
         for symbol in symbols:
+            # Gold Grid is the only enabled strategy in this operating mode.
+            if symbol != "GOLD_FUTURES":
+                log.info("%s: skipped; Gold Grid-only mode is enabled", symbol)
+                continue
             try:
                 group = market_group(symbol)
                 is_open = market_is_open(symbol, datetime.now(timezone.utc))
                 if not is_open:
-                    changed = _status_changed(paper_db_path, group, False)
+                    changed = _status_changed(gold_grid_db_path, group, False)
                     if changed:
                         _send_session_status(
                             is_open=False, group=group, telegram_token=telegram_token,
                             telegram_chat_id=telegram_chat_id,
                         )
-                    log.info("%s: market CLOSED; new signals suppressed", symbol)
+                    log.info("%s: market CLOSED; Gold Grid processing paused", symbol)
                     continue
 
-                _deliver_pending(
-                    db_path=paper_db_path, symbol=symbol,
-                    telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                )
                 candles = fetch_candles(symbol, interval=timeframe)
                 if not candles:
                     log.warning("%s: provider returned no candles", symbol)
@@ -309,34 +309,27 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
 
                 quality = check_candles(candles, config=QualityConfig(min_candles=1))
                 if not quality.accepted:
-                    log.warning("%s: invalid market candles; paper outcomes and signals suppressed (%s)",
+                    log.warning("%s: invalid market candles; Gold Grid processing suppressed (%s)",
                                 symbol, "; ".join(quality.reasons))
                     continue
 
                 max_age = 1800 if timeframe == "15m" else 900
                 age = (datetime.now(timezone.utc) - candles[-1].opened_at.astimezone(timezone.utc)).total_seconds()
                 if age < 0 or age > max_age:
-                    log.warning("%s: stale market data (%d seconds old); paper outcomes and signals suppressed",
+                    log.warning("%s: stale market data (%d seconds old); Gold Grid processing suppressed",
                                 symbol, int(age))
                     continue
 
-                changed = _status_changed(paper_db_path, group, True)
+                changed = _status_changed(gold_grid_db_path, group, True)
                 if changed:
                     _send_session_status(
                         is_open=True, group=group, latest_candle=candles[-1],
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
 
-                log.info("%s: market data OK (%d %s candles)", symbol, len(candles), timeframe)
-                for candle in candles:
-                    process_candle_with_notifications(
-                        paper_db_path, symbol, candle, max_holding_bars=max_holding_bars
-                    )
-                    _deliver_outcomes(
-                        db_path=paper_db_path, symbol=symbol,
-                        telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                    )
-                    if symbol == "GOLD_FUTURES" and gold_grid_campaign_is_active(gold_grid_db_path):
+                log.info("%s: Gold Grid market data OK (%d %s candles)", symbol, len(candles), timeframe)
+                if gold_grid_campaign_is_active(gold_grid_db_path):
+                    for candle in candles:
                         grid_result = process_gold_grid_candle(
                             gold_grid_db_path, candle, point_size=gold_grid_point_size
                         )
@@ -349,112 +342,10 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                             db_path=gold_grid_db_path,
                             telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                         )
-                        # Resolve this candle against the stop that existed
-                        # before the candle. OHLC data cannot tell us whether
-                        # its high or low happened first, so never use this
-                        # candle's high to tighten a stop before testing its low.
-                        process_nova_candle_with_notifications(
-                            nova_paper_db_path, symbol, candle,
-                            max_holding_bars=max_holding_bars,
-                        )
-                        # A surviving trade's tightened stop applies from the
-                        # next completed candle onward.
-                        update_nova_stops(nova_paper_db_path, symbol, candle)
-                        _deliver_outcomes(
-                            db_path=nova_paper_db_path, symbol=symbol,
-                            telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                        )
-
-                # AI-02 proposes bounded research variants; AI-01 paper-tests
-                # them in a separate journal for 14 calendar days.
-                try:
-                    historical_candles = None
-                    if needs_historical_research(paper_db_path, symbol, timeframe):
-                        try:
-                            historical_candles = fetch_candles(
-                                symbol, interval="1d", period="2y"
-                            )
-                            log.info("%s: AI-02 loaded %d daily candles for two-year research",
-                                     symbol, len(historical_candles))
-                        except Exception as history_exc:
-                            log.warning("%s: AI-02 two-year history unavailable (%s); "
-                                        "no new Practice Strategy candidates will be proposed",
-                                        symbol, type(history_exc).__name__)
-                    process_practice_lab(
-                        paper_db_path, symbol, timeframe, candles,
-                        historical_candles=historical_candles,
-                    )
-                    for alert in list_pending_practice_alerts(paper_db_path, symbol):
-                        if telegram_token and telegram_chat_id:
-                            send_message(telegram_token, telegram_chat_id, alert["notification_text"])
-                        else:
-                            print(alert["notification_text"], flush=True)
-                        mark_practice_alert_sent(paper_db_path, alert["id"])
-                    for item in list_pending_practice_reports(paper_db_path, symbol):
-                        if telegram_token and telegram_chat_id:
-                            send_message(telegram_token, telegram_chat_id, item["notification_text"])
-                        else:
-                            print(item["notification_text"], flush=True)
-                        # Mark sent only after Telegram accepted the request (or stdout print).
-                        mark_practice_report_sent(paper_db_path, item["id"])
-                except Exception as exc:
-                    # Experimental research must never disable the primary signal engine.
-                    log.warning("%s: Practice Strategy lab failed (%s)", symbol, type(exc).__name__)
-
-                # NOVA has its own independent GOLD_FUTURES entry engine.
-                # It does not depend on the primary AI-01/AI-02 or breakout signal.
-                if symbol == "GOLD_FUTURES":
-                    nova_signal = generate_nova_signal(
-                        symbol, candles, now=datetime.now(timezone.utc),
-                        timeframe=timeframe, max_candle_age_seconds=max_age,
-                    )
-                    if nova_signal is not None:
-                        if create_nova_entry(nova_paper_db_path, nova_signal, candles[-1].close):
-                            log.info("NOVA: opened independent %s paper entry at latest completed close",
-                                     nova_signal.direction)
-                            _deliver_pending(
-                                db_path=nova_paper_db_path, symbol=symbol,
-                                telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                            )
-                        else:
-                            log.info("NOVA: waiting for current trade to close or 150-entry cap reached")
-                    else:
-                        log.info("NOVA: no independent setup (%s)", explain_nova_no_signal(candles))
-
-                signal = generate_signal(
-                    symbol, candles, now=datetime.now(timezone.utc), timeframe=timeframe,
-                    max_candle_age_seconds=max_age,
-                )
-                if signal is not None:
-                    blocked = _risk_guard_reason(
-                        paper_db_path, max_daily_loss_r=max_daily_loss_r,
-                        max_concurrent_signals=max_concurrent_signals,
-                    )
-                    if blocked:
-                        log.warning("%s: candidate signal suppressed by risk guard: %s", symbol, blocked)
-                        continue
-                    message = format_signal(signal)
-                    if register_signal(paper_db_path, signal, notification_text=message):
-                        log.info("New paper signal: %s %s %s", signal.symbol, signal.direction, timeframe)
-                    else:
-                        log.info("%s: duplicate signal already journaled", symbol)
-                    _deliver_pending(
-                        db_path=paper_db_path, symbol=symbol,
-                        telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                    )
-
                 else:
-                    log.info("%s: no signal (%s)", symbol, explain_no_signal(candles))
+                    log.info("GOLD GRID: waiting for Telegram START button; other strategies are disabled")
             except Exception as exc:
-                log.warning("%s: scan/notification failed (%s)", symbol, type(exc).__name__)
-
-        try:
-            _maybe_send_daily_report(
-                db_path=paper_db_path, telegram_token=telegram_token,
-                telegram_chat_id=telegram_chat_id, report_time=daily_report_time,
-            )
-        except Exception as exc:
-            log.warning("daily report delivery failed (%s)", type(exc).__name__)
+                log.warning("%s: Gold Grid scan/notification failed (%s)", symbol, type(exc).__name__)
 
         if once:
             return
