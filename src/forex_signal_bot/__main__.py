@@ -12,7 +12,12 @@ from .research import analyze_market, diagnose_candles
 from .paper import daily_report, list_trades, performance_report
 from .practice_lab import practice_report
 from .nova_scalping import nova_campaign_report, NOVA_MAX_TRADES
-from .gold_grid import campaign_report as gold_grid_report, process_candle as process_gold_grid_candle
+from .gold_grid import (
+    campaign_report as gold_grid_report,
+    process_candle as process_gold_grid_candle,
+    list_pending_notifications as list_gold_grid_notifications,
+    mark_notification_sent as mark_gold_grid_notification_sent,
+)
 from .quality import QualityConfig, check_candles
 from .strategy import SUPPORTED_TIMEFRAMES
 from .symbols import DEFAULT_SYMBOLS
@@ -312,6 +317,12 @@ def main(argv=None):
             opened += result["opened"]
             closed += result["closed"]
             ambiguous += result["ambiguous"]
+        for item in list_gold_grid_notifications(gold_grid_db):
+            if token and chat_id:
+                send_message(token, chat_id, item["message"])
+            else:
+                print(item["message"], flush=True)
+            mark_gold_grid_notification_sent(gold_grid_db, item["id"])
         report = gold_grid_report(gold_grid_db)
         print("XAUUSD GOLD GRID SCALPER — PAPER SCAN")
         print(f"Completed candles processed: {len(candles)} ({timeframe})")
