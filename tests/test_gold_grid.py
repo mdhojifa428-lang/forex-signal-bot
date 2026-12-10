@@ -45,7 +45,7 @@ def test_closed_trade_immediately_opens_next_market_entry(tmp_path):
         db, bar(1, open="3000.05", high="3000.16", low="3000.04", close="3000.10"),
     )
     report = campaign_report(db)
-    assert result == {"opened": 1, "closed": 1, "duplicate": False}
+    assert result == {"opened": 1, "closed": 1, "ambiguous": 0, "duplicate": False}
     assert report["entries"] == 2
     assert report["closed"] == 1
     assert report["open"] == 1
