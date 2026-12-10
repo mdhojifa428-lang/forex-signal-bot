@@ -26,6 +26,30 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 - This EA is separate from the Python signal/paper engine: the Python bot still places no broker orders. The EA requires MetaTrader 5 desktop/VPS and MetaEditor; it cannot execute inside Android Termux.
 - See [MT5 Gold Grid Scalper guide](docs/XAUUSD_GRID_SCALPER_MT5.md). Source is not yet MetaEditor-compiled or Strategy Tester/demo-validated; do not use live until verified.
 
+## XAUUSD Gold Grid Scalper — Python paper campaign
+
+The Python bot now has a separate OHLC paper simulator for the sequential two-sided Gold Grid rules: fixed lot setting 0.01, Buy Stop/Sell Stop 10 broker points from the reference close, TP 10 points, SL 5 points, OCO-style single-side fill, one open trade at a time, and a maximum of 150 filled entries. A new grid is armed only after the prior trade closes.
+The standard polling monitor and `--once` scan also process this independent campaign whenever `GOLD_FUTURES` is in the watchlist; the separate `--gold-grid-once` command is available for an isolated one-shot test.
+
+Run one Gold Grid paper scan:
+
+```bash
+python -m forex_signal_bot --gold-grid-once
+```
+
+Show its independent campaign report:
+
+```bash
+python -m forex_signal_bot --gold-grid-report
+```
+
+Configuration:
+- `GOLD_GRID_DB_PATH=data/gold_grid_paper.sqlite3`
+- `GOLD_GRID_POINT_SIZE=0.01` (default; set this to the price increment represented by one broker point for the instrument specification you are modelling)
+- `SIGNAL_TIMEFRAME=15m` (uses the bot's configured completed-candle timeframe)
+
+Important limitations: this paper simulator uses Yahoo `GC=F` Gold Futures OHLC candles as a proxy, not broker XAUUSD Bid/Ask ticks. If one candle touches both pending entry levels, it skips that ambiguous bar; if a live paper trade touches both SL and TP in one candle, it assumes SL first. It reports net broker points, not account-currency P/L; the 0.01 lot setting is metadata only because contract size, tick value, spread, commissions, and slippage are broker-specific. It does not send broker orders or prove profitability. For true XAUUSD order execution, use the separate MT5 EA on MT5 Desktop/VPS after MetaEditor compilation and Strategy Tester/demo validation.
+
 ## Market session and data limitations
 
 FX weekly sessions are estimated as Sunday 17:00 through Friday 17:00 in America/New_York. Yahoo Gold Futures (`GC=F`) is treated as a Globex-style session with a daily 17:00–18:00 New York maintenance break and a Sunday 18:00 opening. Daylight-saving changes are handled by the IANA time-zone database.
