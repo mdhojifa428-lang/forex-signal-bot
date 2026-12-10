@@ -68,16 +68,30 @@ def test_next_entry_follows_latest_bearish_candle(tmp_path):
     assert report["trades"][1]["take_profit"] == "2999.90"
 
 
-def test_stop_loss_first_when_same_ohlc_bar_hits_sl_and_tp(tmp_path):
+def test_ambiguous_bar_is_skipped_without_closing_or_scoring_trade(tmp_path):
     db = tmp_path / "grid-ambiguous.sqlite"
     start_campaign(db, bar(0, open="3000.00", close="3000.05"))
-    process_candle(
+    result = process_candle(
         db, bar(1, open="3000.05", high="3000.16", low="2999.99", close="3000.10"),
     )
     report = campaign_report(db)
-    assert report["losses"] == 1
-    assert report["net_points"] == D("-5")
-    assert report["entries"] == 2  # immediate next entry is still opened
+    assert result["ambiguous"] == 1
+    assert result["closed"] == 0
+    assert report["ambiguous_bars"] == 1
+    assert report["losses"] == 0
+    assert report["wins"] == 0
+    assert report["net_points"] == D("0")
+    assert report["entries"] == 1
+    assert report["open"] == 1
+
+    # A later unambiguous candle may close the still-open trade normally.
+    next_result = process_candle(
+        db, bar(2, open="3000.05", high="3000.16", low="3000.04", close="3000.10"),
+    )
+    report = campaign_report(db)
+    assert next_result["closed"] == 1
+    assert report["wins"] == 1
+    assert report["entries"] == 2
 
 
 def test_duplicate_candle_is_idempotent(tmp_path):
