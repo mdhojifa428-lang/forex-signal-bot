@@ -25,6 +25,7 @@ from .practice_lab import (
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal, explain_no_signal
 from .nova_scalping import create_nova_entry, process_nova_candle_with_notifications, update_nova_stops
 from .nova_entry import generate_nova_signal, explain_nova_no_signal
+from .gold_grid import process_candle as process_gold_grid_candle
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
 
@@ -167,7 +168,9 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                 max_concurrent_signals: int = 3,
                 daily_report_time: str = "21:00",
                 max_holding_bars: int = 48,
-                nova_paper_db_path: str = "data/nova_150_campaign.sqlite3") -> None:
+                nova_paper_db_path: str = "data/nova_150_campaign.sqlite3",
+                gold_grid_db_path: str = "data/gold_grid_paper.sqlite3",
+                gold_grid_point_size: Decimal = Decimal("0.01")) -> None:
     if poll_seconds < 60:
         raise ValueError("poll interval must be at least 60 seconds")
     if timeframe not in SUPPORTED_TIMEFRAMES:
@@ -180,6 +183,9 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
         raise ValueError("max_holding_bars must be at least 1")
     Path(paper_db_path).parent.mkdir(parents=True, exist_ok=True)
     Path(nova_paper_db_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(gold_grid_db_path).parent.mkdir(parents=True, exist_ok=True)
+    if not gold_grid_point_size.is_finite() or gold_grid_point_size <= 0:
+        raise ValueError("gold_grid_point_size must be finite and positive")
     while True:
         for symbol in symbols:
             try:
@@ -234,6 +240,14 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
                     if symbol == "GOLD_FUTURES":
+                        grid_result = process_gold_grid_candle(
+                            gold_grid_db_path, candle, point_size=gold_grid_point_size
+                        )
+                        if grid_result["opened"] or grid_result["closed"] or grid_result["ambiguous"]:
+                            log.info(
+                                "GOLD GRID paper: opened=%d closed=%d ambiguous_bars=%d",
+                                grid_result["opened"], grid_result["closed"], grid_result["ambiguous"],
+                            )
                         # Resolve this candle against the stop that existed
                         # before the candle. OHLC data cannot tell us whether
                         # its high or low happened first, so never use this
