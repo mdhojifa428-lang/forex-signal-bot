@@ -23,7 +23,13 @@ class MarketDataError(RuntimeError):
 
 def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
                   timeout: int = 15) -> list[Candle]:
-    """Fetch indicative OHLC bars and conservatively discard Yahoo's newest bar."""
+    """Fetch indicative OHLC bars, quarantining the two newest intraday bars.
+
+    Yahoo may revise an intraday bar after its nominal close. Keeping a full
+    extra interval behind the newest returned bar reduces the chance that a
+    forming or just-closed bar drives a paper entry. Daily history retains the
+    prior one-bar discard behavior.
+    """
     key = symbol.upper()
     ticker = YAHOO_SYMBOLS.get(key)
     if ticker is None:
@@ -71,10 +77,15 @@ def fetch_candles(symbol: str, *, interval: str = "5m", period: str = "5d",
     except (AttributeError, KeyError, IndexError, TypeError, ValueError, OverflowError) as exc:
         raise MarketDataError("provider returned an unexpected chart response") from exc
 
-    # Yahoo's newest intraday bar may still be forming. Drop it rather than
-    # allowing a partial candle to trigger a breakout signal.
+    # Yahoo can revise the newest intraday OHLC bar even after its nominal
+    # close. Quarantine both the newest (possibly forming) bar and the prior
+    # bar; the last candle exposed to strategies is therefore at least one
+    # full interval older than the newest provider bar. Daily bars retain the
+    # original one-bar discard. This is a conservative delay, not a guarantee
+    # against later historical provider corrections.
+    discard = 1 if interval == "1d" else 2
     if rows:
-        rows = rows[:-1]
+        rows = rows[:-discard] if len(rows) > discard else []
     if not rows:
         raise MarketDataError(f"provider returned no completed usable candles for {key}")
     return rows
