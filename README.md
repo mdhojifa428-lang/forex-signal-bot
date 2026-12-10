@@ -19,6 +19,13 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 - Market research diagnostics: trend/range regime, RSI/ATR context, candle cadence checks, chronological walk-forward folds, and conservative triple-barrier labels.
 - GitHub Actions test matrix for Python 3.11–3.14.
 
+## Optional XAUUSD MT5 Gold Grid Scalper
+
+- Includes `MQL5/Experts/FOREX_SIGNAL_GOLD_GRID_SCALPER.mq5`, an optional MT5 Expert Advisor with two-sided Buy Stop/Sell Stop OCO entries, fixed lot, broker-point grid/TP/SL, dashboard, and a 150-completed-trade campaign cap.
+- Default settings: 0.01 lot, 10-point grid, 10-point TP, 5-point SL, 150 completed trades. Distances are broker symbol points, not pips or dollars.
+- This EA is separate from the Python signal/paper engine: the Python bot still places no broker orders. The EA requires MetaTrader 5 desktop/VPS and MetaEditor; it cannot execute inside Android Termux.
+- See [MT5 Gold Grid Scalper guide](docs/XAUUSD_GRID_SCALPER_MT5.md). Source is not yet MetaEditor-compiled or Strategy Tester/demo-validated; do not use live until verified.
+
 ## Market session and data limitations
 
 FX weekly sessions are estimated as Sunday 17:00 through Friday 17:00 in America/New_York. Yahoo Gold Futures (`GC=F`) is treated as a Globex-style session with a daily 17:00–18:00 New York maintenance break and a Sunday 18:00 opening. Daylight-saving changes are handled by the IANA time-zone database.
