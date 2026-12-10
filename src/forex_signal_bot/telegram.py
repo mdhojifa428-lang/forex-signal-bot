@@ -1,4 +1,4 @@
-"""Optional Telegram Bot API publisher. Never log or print the bot token."""
+"""Optional Telegram Bot API client. Never log or print the bot token."""
 from __future__ import annotations
 
 import json
@@ -11,9 +11,28 @@ class TelegramError(RuntimeError):
     pass
 
 
+def _call(token: str, method: str, fields: dict, *, timeout: int = 15) -> dict:
+    if not token:
+        raise ValueError("Telegram bot token is required")
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    body = urlencode({
+        key: json.dumps(value, separators=(",", ":")) if isinstance(value, (dict, list)) else value
+        for key, value in fields.items()
+    }).encode()
+    request = Request(url, data=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, ValueError):
+        raise TelegramError("Telegram request failed; check network and bot configuration") from None
+    if not isinstance(payload, dict) or payload.get("ok") is not True:
+        raise TelegramError(f"Telegram rejected the {method} request")
+    return payload
+
+
 def send_message(
     token: str, chat_id: str, text: str, *, timeout: int = 15,
-    parse_mode: str | None = None,
+    parse_mode: str | None = None, reply_markup: dict | None = None,
 ) -> None:
     if not token or not chat_id:
         raise ValueError("Telegram token and chat ID are required")
@@ -26,14 +45,20 @@ def send_message(
     fields = {"chat_id": chat_id, "text": text}
     if parse_mode:
         fields["parse_mode"] = parse_mode
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    body = urlencode(fields).encode()
-    request = Request(url, data=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
-    try:
-        with urlopen(request, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except (HTTPError, URLError, TimeoutError, ValueError):
-        # Avoid including request URLs in exceptions because they contain the token.
-        raise TelegramError("Telegram request failed; check network and bot configuration") from None
-    if not isinstance(payload, dict) or payload.get("ok") is not True:
-        raise TelegramError("Telegram rejected the message; check chat ID and bot permissions")
+    if reply_markup is not None:
+        fields["reply_markup"] = reply_markup
+    _call(token, "sendMessage", fields, timeout=timeout)
+
+
+def get_updates(token: str, *, offset: int | None = None) -> list[dict]:
+    fields = {"timeout": 0, "allowed_updates": ["message", "callback_query"]}
+    if offset is not None:
+        fields["offset"] = offset
+    return _call(token, "getUpdates", fields, timeout=10).get("result", [])
+
+
+def answer_callback_query(token: str, callback_query_id: str, text: str = "") -> None:
+    fields = {"callback_query_id": callback_query_id}
+    if text:
+        fields["text"] = text[:200]
+    _call(token, "answerCallbackQuery", fields, timeout=10)
