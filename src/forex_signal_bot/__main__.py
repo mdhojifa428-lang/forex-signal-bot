@@ -331,8 +331,11 @@ def main(argv=None):
         max_daily_loss_r = Decimal(os.getenv("MAX_DAILY_LOSS_R", "3.0"))
         max_concurrent_signals = int(os.getenv("MAX_CONCURRENT_SIGNALS", "3"))
         max_holding_bars = int(os.getenv("MAX_HOLDING_BARS", "48"))
+        gold_grid_point_size = Decimal(os.getenv("GOLD_GRID_POINT_SIZE", "0.01"))
     except Exception as exc:
-        raise ValueError("MAX_DAILY_LOSS_R, MAX_CONCURRENT_SIGNALS, and MAX_HOLDING_BARS must be valid numbers") from exc
+        raise ValueError("MAX_DAILY_LOSS_R, MAX_CONCURRENT_SIGNALS, MAX_HOLDING_BARS, and GOLD_GRID_POINT_SIZE must be valid numbers") from exc
+    if not gold_grid_point_size.is_finite() or gold_grid_point_size <= 0:
+        raise ValueError("GOLD_GRID_POINT_SIZE must be a positive finite decimal")
 
     run_monitor(
         poll_seconds=poll_seconds,
@@ -347,6 +350,8 @@ def main(argv=None):
         daily_report_time=os.getenv("DAILY_REPORT_TIME", "21:00"),
         max_holding_bars=max_holding_bars,
         nova_paper_db_path=nova_paper_db,
+        gold_grid_db_path=gold_grid_db,
+        gold_grid_point_size=gold_grid_point_size,
     )
 
 
