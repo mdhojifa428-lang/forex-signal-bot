@@ -29,6 +29,7 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 ## XAUUSD Gold Grid Scalper — Python paper campaign
 
 The Python bot now has a separate OHLC paper simulator for the sequential two-sided Gold Grid rules: fixed lot setting 0.01, Buy Stop/Sell Stop 10 broker points from the reference close, TP 10 points, SL 5 points, OCO-style single-side fill, one open trade at a time, and a maximum of 150 filled entries. A new grid is armed only after the prior trade closes.
+The standard polling monitor and `--once` scan also process this independent campaign whenever `GOLD_FUTURES` is in the watchlist; the separate `--gold-grid-once` command is available for an isolated one-shot test.
 
 Run one Gold Grid paper scan:
 
