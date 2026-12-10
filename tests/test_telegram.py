@@ -82,3 +82,34 @@ def test_html_parse_mode_is_included_only_when_requested(monkeypatch):
 def test_unsupported_parse_mode_is_rejected():
     with pytest.raises(ValueError, match="parse_mode"):
         send_message("token", "channel", "hello", parse_mode="Markdown")
+
+
+
+def test_http_error_includes_safe_telegram_description_without_token(monkeypatch):
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    def fail(*args, **kwargs):
+        raise HTTPError(
+            "https://api.telegram.org/botSECRET_TOKEN/getUpdates",
+            409, "Conflict", {}, BytesIO(b'{"ok":false,"description":"Conflict: another getUpdates request is active"}'),
+        )
+
+    monkeypatch.setattr(telegram, "urlopen", fail)
+    with pytest.raises(TelegramError, match="HTTP 409.*another getUpdates") as error:
+        telegram.get_updates("SECRET_TOKEN")
+
+    assert "SECRET_TOKEN" not in str(error.value)
+
+
+def test_network_error_reports_reason_type_without_secret(monkeypatch):
+    from urllib.error import URLError
+
+    def fail(*args, **kwargs):
+        raise URLError(TimeoutError())
+
+    monkeypatch.setattr(telegram, "urlopen", fail)
+    with pytest.raises(TelegramError, match="network error.*TimeoutError") as error:
+        telegram.get_updates("SECRET_TOKEN")
+
+    assert "SECRET_TOKEN" not in str(error.value)
