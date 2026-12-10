@@ -83,6 +83,8 @@ def test_entry_and_close_notifications_are_queued(tmp_path):
     messages = [item["message"] for item in list_pending_notifications(db)]
     assert any("GOLD GRID PAPER ENTRY 1/150" in message for message in messages)
     assert any("GOLD GRID PAPER — WIN" in message for message in messages)
+    assert all("\\n" not in message for message in messages)
+    assert all("\n" in message for message in messages)
 
 
 def test_campaign_stops_after_150_filled_entries(tmp_path):
