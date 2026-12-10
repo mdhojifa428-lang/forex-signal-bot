@@ -70,7 +70,9 @@ def _deliver_gold_grid_notifications(*, db_path: str,
 
 
 def _poll_gold_grid_controls(*, token: str, allowed_chat_id: str,
-                               db_path: str, offset: int | None) -> int | None:
+                               db_path: str, offset: int | None,
+                               timeframe: str = "15m",
+                               point_size: Decimal = Decimal("0.01")) -> int | None:
     """Handle the owner's inline START button; resume the saved campaign, never reset it."""
     if not token or not allowed_chat_id:
         return offset
@@ -87,16 +89,46 @@ def _poll_gold_grid_controls(*, token: str, allowed_chat_id: str,
                 answer_callback_query(token, callback["id"], "Unauthorized chat")
                 continue
             if callback.get("data") == "gold_grid_start":
-                result = start_gold_grid_campaign(db_path)
-                answer_callback_query(token, callback["id"], "Gold campaign resumed" if result["started"] else "Campaign already complete")
+                if not market_is_open("GOLD_FUTURES", datetime.now(timezone.utc)):
+                    answer_callback_query(token, callback["id"], "Gold market is closed")
+                    send_message(token, allowed_chat_id,
+                                 "GOLD GRID NOT STARTED — Gold market session is closed. "
+                                 "Try again when the market reopens. Existing results are preserved.")
+                    continue
+                candles = fetch_candles("GOLD_FUTURES", interval=timeframe)
+                if not candles:
+                    raise ValueError("Gold provider returned no candles")
+                quality = check_candles(candles, config=QualityConfig(min_candles=1))
+                if not quality.accepted:
+                    raise ValueError("Gold market candle quality check failed")
+                latest = candles[-1]
+                max_age = 1800 if timeframe == "15m" else 900
+                age = (datetime.now(timezone.utc) - latest.opened_at.astimezone(timezone.utc)).total_seconds()
+                if age < 0 or age > max_age:
+                    raise ValueError(f"Gold market data is stale ({int(age)} seconds)")
+                result = start_gold_grid_campaign(db_path, latest, point_size=point_size)
+                answer_callback_query(token, callback["id"],
+                                      "Gold paper campaign started" if result["started"] else "Campaign complete")
                 if result["complete"]:
                     reply = "GOLD GRID campaign is already complete (150/150). Start is disabled."
-                else:
-                    reply = (
-                        f"GOLD GRID SCALPING STARTED — resuming at entry "
-                        f"{result['entries'] + 1}/150. Existing results are preserved.\n"
-                        "Paper only; no broker orders. The monitor must remain running."
+                elif result.get("entry"):
+                    trade = result["entry"]
+                    if result.get("already_open"):
+                        reply = (f"GOLD GRID RESUMED — existing entry {trade['entry_number']}/150 remains open.\n"
+                                 f"{trade['direction']} | Entry {trade['entry']} | SL {trade['stop_loss']} | TP {trade['take_profit']}\n"
+                                 "Previous results preserved. Paper only; no broker orders.")
+                    else:
+                        reply = (f"GOLD GRID SCALPING STARTED — entry {trade['entry_number']}/150 opened.\n"
+                                 f"{trade['direction']} | Market {trade['entry']} | SL {trade['stop_loss']} | TP {trade['take_profit']}\n"
+                                 "One entry at a time; next entry waits for this one to close. "
+                                 "Paper only; no broker orders.")
+                    _deliver_gold_grid_notifications(
+                        db_path=db_path, telegram_token=token, telegram_chat_id=allowed_chat_id,
                     )
+                else:
+                    reply = (f"GOLD GRID SCALPING RESUMED — waiting for entry "
+                             f"{result['entries'] + 1}/150. Existing results are preserved.\n"
+                             "Paper only; no broker orders. The monitor must remain running.")
                 send_message(token, allowed_chat_id, reply)
     except TelegramError as exc:
         log.warning("Telegram Gold Grid control polling failed (%s)", type(exc).__name__)
@@ -423,6 +455,7 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
             update_offset = _poll_gold_grid_controls(
                 token=telegram_token, allowed_chat_id=telegram_chat_id,
                 db_path=gold_grid_db_path, offset=update_offset,
+                timeframe=timeframe, point_size=gold_grid_point_size,
             )
             delay = min(3, remaining)
             time.sleep(delay)
