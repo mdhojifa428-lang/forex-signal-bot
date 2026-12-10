@@ -109,12 +109,12 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
                         SET result=?, exit_time=?, exit_price=?, result_points=?
                         WHERE entry_number=?
                     """, (result, stamp, str(exit_price), str(points), trade["entry_number"]))
+                    current_net = D(state["net_points"]) + points
                     db.execute("""
                         UPDATE gold_grid_state
-                        SET mode='WAITING', wins=wins+?, losses=losses+?,
-                            net_points=CAST(net_points AS REAL)+?
+                        SET mode='WAITING', wins=wins+?, losses=losses+?, net_points=?
                         WHERE id=1
-                    """, (int(result == "WIN"), int(result == "LOSS"), float(points)))
+                    """, (int(result == "WIN"), int(result == "LOSS"), str(current_net)))
                     closed = 1
                     state = db.execute("SELECT * FROM gold_grid_state WHERE id=1").fetchone()
                     if state["entries"] < MAX_TRADES:
@@ -123,7 +123,7 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
                         db.execute("UPDATE gold_grid_state SET mode='COMPLETE' WHERE id=1")
                     mode = "WAITING"
 
-        if mode == "WAITING":
+        if mode == "WAITING" and not closed:
             state = db.execute("SELECT * FROM gold_grid_state WHERE id=1").fetchone()
             if state["entries"] < MAX_TRADES:
                 if state["buy_pending"] is None or state["sell_pending"] is None:
