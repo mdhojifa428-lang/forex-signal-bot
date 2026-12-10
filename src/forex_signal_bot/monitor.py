@@ -131,15 +131,18 @@ def _poll_gold_grid_controls(*, token: str, allowed_chat_id: str,
                              "Paper only; no broker orders. The monitor must remain running.")
                 send_message(token, allowed_chat_id, reply)
     except Exception as exc:
-        log.warning("Gold Grid Telegram control/start failed (%s)", type(exc).__name__)
+        # Keep the full exception and traceback in Termux logs so the real
+        # provider/data/database failure can be diagnosed without guessing.
+        log.exception("Gold Grid Telegram control/start failed: %s", exc)
         try:
             send_message(
                 token, allowed_chat_id,
-                "GOLD GRID NOT STARTED — market data or campaign validation failed. "
-                "Previous results are preserved. Check monitor logs and try again."
+                "GOLD GRID NOT STARTED — diagnostic: "
+                f"{type(exc).__name__}. Previous results are preserved. "
+                "Check the Termux monitor output for the detailed cause."
             )
         except Exception:
-            pass
+            log.exception("Could not send Gold Grid start-failure notice to Telegram")
     return offset
 
 
