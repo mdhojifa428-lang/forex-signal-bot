@@ -1,13 +1,13 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal as D
 
-from forex_signal_bot.gold_grid import campaign_report, process_candle
+from forex_signal_bot.gold_grid import campaign_report, list_pending_notifications, process_candle
 from forex_signal_bot.quality import Candle
 
 
 def bar(minute, *, open="3000", high="3000", low="3000", close="3000"):
     return Candle(
-        opened_at=datetime(2026, 1, 1, 0, minute, tzinfo=timezone.utc),
+        opened_at=datetime(2026, 1, 1, 0, 0, tzinfo=timezone.utc) + timedelta(minutes=minute),
         open=D(open), high=D(high), low=D(low), close=D(close),
     )
 
@@ -73,3 +73,34 @@ def test_point_size_cannot_change_mid_campaign(tmp_path):
         assert "point_size differs" in str(exc)
     else:
         raise AssertionError("point-size change should require a fresh campaign DB")
+
+
+def test_entry_and_close_notifications_are_queued(tmp_path):
+    db = tmp_path / "grid-alerts.sqlite"
+    process_candle(db, bar(0))
+    process_candle(db, bar(1, high="3000.11", low="3000.02"))
+    process_candle(db, bar(2, high="3000.21", low="3000.08"))
+    messages = [item["message"] for item in list_pending_notifications(db)]
+    assert any("GOLD GRID PAPER ENTRY 1/150" in message for message in messages)
+    assert any("GOLD GRID PAPER — WIN" in message for message in messages)
+
+
+def test_campaign_stops_after_150_filled_entries(tmp_path):
+    db = tmp_path / "grid-150.sqlite"
+    process_candle(db, bar(0))
+    minute = 1
+    for _ in range(150):
+        process_candle(db, bar(minute, high="3000.11", low="3000.02"))
+        minute += 1
+        process_candle(db, bar(minute, high="3000.21", low="3000.08"))
+        minute += 1
+    report = campaign_report(db)
+    assert report["entries"] == 150
+    assert report["closed"] == 150
+    assert report["wins"] == 150
+    assert report["complete"] is True
+    assert report["net_points"] == D("1500")
+    process_candle(db, bar(minute, high="3000.11", low="3000.02"))
+    assert campaign_report(db)["entries"] == 150
+    messages = [item["message"] for item in list_pending_notifications(db)]
+    assert any("150-ENTRY CAMPAIGN COMPLETE" in message for message in messages)
