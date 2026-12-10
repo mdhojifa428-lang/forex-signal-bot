@@ -38,3 +38,45 @@ def test_monitor_rejects_invalid_gold_grid_point_size(tmp_path):
             once=True,
             gold_grid_point_size=Decimal("0"),
         )
+
+
+def test_gold_grid_start_failure_logs_cause_and_preserves_results(tmp_path, monkeypatch, caplog):
+    from datetime import datetime, timezone
+    from decimal import Decimal
+
+    messages = []
+    monkeypatch.setattr(
+        monitor, "get_updates",
+        lambda token, offset=None: [{
+            "update_id": 7,
+            "callback_query": {
+                "id": "callback-1",
+                "data": "gold_grid_start",
+                "message": {"chat": {"id": "123"}},
+            },
+        }],
+    )
+    monkeypatch.setattr(monitor, "market_is_open", lambda symbol, now: True)
+
+    def fail_fetch(*args, **kwargs):
+        raise ValueError("test provider diagnostic")
+
+    monkeypatch.setattr(monitor, "fetch_candles", fail_fetch)
+    monkeypatch.setattr(
+        monitor, "send_message",
+        lambda token, chat_id, message, **kwargs: messages.append(message),
+    )
+
+    next_offset = monitor._poll_gold_grid_controls(
+        token="token",
+        allowed_chat_id="123",
+        db_path=str(tmp_path / "grid.sqlite"),
+        offset=None,
+        timeframe="15m",
+        point_size=Decimal("0.01"),
+    )
+
+    assert next_offset == 8
+    assert "test provider diagnostic" in caplog.text
+    assert "ValueError" in messages[0]
+    assert "Previous results are preserved" in messages[0]
