@@ -70,15 +70,56 @@ def initialize(path: str | Path) -> None:
         )
 
 
-def start_campaign(path: str | Path) -> dict:
-    """Resume the existing campaign from its next entry; never reset prior results."""
+def start_campaign(path: str | Path, candle=None, *, point_size: Decimal = D("0.01")) -> dict:
+    """Resume without resetting history; create the first resumed entry at the latest market close."""
+    _valid_positive(point_size, "point_size")
     initialize(path)
     with _connect(path) as db:
         state = db.execute("SELECT * FROM gold_grid_state WHERE id=1").fetchone()
         if state["mode"] == "COMPLETE" or int(state["entries"]) >= MAX_TRADES:
-            return {"started": False, "entries": int(state["entries"]), "complete": True}
-        db.execute("UPDATE gold_grid_state SET active=1 WHERE id=1")
-        return {"started": True, "entries": int(state["entries"]), "complete": False}
+            return {"started": False, "entries": int(state["entries"]), "complete": True, "entry": None}
+        if state["entries"] and state["point_size"] != str(point_size):
+            raise ValueError("point_size differs from the existing campaign; preserve the original setting")
+        db.execute("UPDATE gold_grid_state SET active=1, point_size=? WHERE id=1", (str(point_size),))
+        state = db.execute("SELECT * FROM gold_grid_state WHERE id=1").fetchone()
+        existing = db.execute(
+            "SELECT entry_number,direction,entry,stop_loss,take_profit FROM gold_grid_trades "
+            "WHERE result='OPEN' ORDER BY entry_number DESC LIMIT 1"
+        ).fetchone()
+        if existing:
+            return {"started": True, "entries": int(state["entries"]), "complete": False,
+                    "entry": dict(existing), "already_open": True}
+        if candle is not None:
+            entry = D(str(candle.close))
+            buy = D(str(candle.close)) >= D(str(candle.open))
+            direction = "BUY" if buy else "SELL"
+            sl = entry - SL_POINTS * point_size if buy else entry + SL_POINTS * point_size
+            tp = entry + TP_POINTS * point_size if buy else entry - TP_POINTS * point_size
+            number = int(state["entries"]) + 1
+            stamp = candle.opened_at.isoformat()
+            db.execute("""
+                INSERT INTO gold_grid_trades
+                (entry_number,direction,entry,stop_loss,take_profit,entry_time)
+                VALUES(?,?,?,?,?,?)
+            """, (number, direction, str(entry), str(sl), str(tp), stamp))
+            db.execute("""
+                UPDATE gold_grid_state SET mode='OPEN', entries=?, last_candle=?,
+                    buy_pending=NULL, sell_pending=NULL WHERE id=1
+            """, (number, stamp))
+            _queue_notification(
+                db, f"GRID:{number}:OPEN",
+                f"GOLD GRID PAPER ENTRY {number}/{MAX_TRADES}\n"
+                f"{direction} | Market entry {entry} | SL {sl} | TP {tp}\n"
+                f"WIN {state['wins']} | LOSS {state['losses']} | "
+                f"Net {D(state['net_points']):+} points. "
+                "Paper only; no broker order."
+            )
+            return {"started": True, "entries": number, "complete": False,
+                    "entry": {"entry_number": number, "direction": direction,
+                              "entry": str(entry), "stop_loss": str(sl), "take_profit": str(tp)},
+                    "already_open": False}
+        return {"started": True, "entries": int(state["entries"]), "complete": False,
+                "entry": None, "already_open": False}
 
 
 def campaign_is_active(path: str | Path) -> bool:
