@@ -23,10 +23,26 @@ def _call(token: str, method: str, fields: dict, *, timeout: int = 15) -> dict:
     try:
         with urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
-    except (HTTPError, URLError, TimeoutError, ValueError):
-        raise TelegramError("Telegram request failed; check network and bot configuration") from None
+    except HTTPError as exc:
+        # Include Telegram's safe API description and HTTP status, never the URL
+        # (which contains the secret bot token).
+        try:
+            error_payload = json.loads(exc.read().decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            error_payload = {}
+        description = error_payload.get("description") if isinstance(error_payload, dict) else None
+        detail = f": {description}" if isinstance(description, str) else ""
+        raise TelegramError(f"Telegram HTTP {exc.code} during {method}{detail}") from None
+    except URLError as exc:
+        reason = exc.reason
+        reason_name = type(reason).__name__
+        raise TelegramError(f"Telegram network error during {method} ({reason_name})") from None
+    except (TimeoutError, ValueError) as exc:
+        raise TelegramError(f"Telegram {type(exc).__name__} during {method}") from None
     if not isinstance(payload, dict) or payload.get("ok") is not True:
-        raise TelegramError(f"Telegram rejected the {method} request")
+        description = payload.get("description") if isinstance(payload, dict) else None
+        detail = f": {description}" if isinstance(description, str) else ""
+        raise TelegramError(f"Telegram rejected the {method} request{detail}")
     return payload
 
 
