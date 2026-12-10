@@ -120,7 +120,7 @@ def _poll_gold_grid_controls(*, token: str, allowed_chat_id: str,
                     else:
                         reply = (f"GOLD GRID SCALPING STARTED — entry {trade['entry_number']}/150 opened.\n"
                                  f"{trade['direction']} | Market {trade['entry']} | SL {trade['stop_loss']} | TP {trade['take_profit']}\n"
-                                 "One entry at a time; next entry waits for this one to close. "
+                                 "One entry at a time; the next market entry opens as soon as this one closes. "
                                  "Paper only; no broker orders.")
                     _deliver_gold_grid_notifications(
                         db_path=db_path, telegram_token=token, telegram_chat_id=allowed_chat_id,
