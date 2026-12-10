@@ -80,3 +80,34 @@ def test_gold_grid_start_failure_logs_cause_and_preserves_results(tmp_path, monk
     assert "test provider diagnostic" in caplog.text
     assert "ValueError" in messages[0]
     assert "Previous results are preserved" in messages[0]
+
+
+def test_gold_grid_poll_network_failure_keeps_offset_and_does_not_send_false_start_notice(
+    tmp_path, monkeypatch, caplog
+):
+    from decimal import Decimal
+
+    messages = []
+
+    def fail_poll(*args, **kwargs):
+        raise monitor.TelegramError("temporary network failure")
+
+    monkeypatch.setattr(monitor, "get_updates", fail_poll)
+    monkeypatch.setattr(
+        monitor, "send_message",
+        lambda token, chat_id, message, **kwargs: messages.append(message),
+    )
+
+    next_offset = monitor._poll_gold_grid_controls(
+        token="token",
+        allowed_chat_id="123",
+        db_path=str(tmp_path / "grid.sqlite"),
+        offset=42,
+        timeframe="15m",
+        point_size=Decimal("0.01"),
+    )
+
+    assert next_offset == 42
+    assert messages == []
+    assert "polling temporarily unavailable" in caplog.text
+    assert "campaign state is unchanged" in caplog.text
