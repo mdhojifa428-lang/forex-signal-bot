@@ -76,8 +76,20 @@ def _poll_gold_grid_controls(*, token: str, allowed_chat_id: str,
     """Handle the owner's inline START button; resume the saved campaign, never reset it."""
     if not token or not allowed_chat_id:
         return offset
+    # Polling is independent from START-button processing. A temporary
+    # Telegram/network outage must not be reported as a failed campaign start,
+    # and must never trigger a second request to the same unavailable API.
     try:
         updates = get_updates(token, offset=offset)
+    except TelegramError as exc:
+        log.warning(
+            "Gold Grid Telegram polling temporarily unavailable (%s); "
+            "campaign state is unchanged and polling will retry",
+            type(exc).__name__,
+        )
+        return offset
+
+    try:
         for update in updates:
             offset = max(offset or 0, int(update["update_id"]) + 1)
             callback = update.get("callback_query")
