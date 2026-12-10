@@ -153,9 +153,9 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
                     state = db.execute("SELECT * FROM gold_grid_state WHERE id=1").fetchone()
                     _queue_notification(
                         db, f"GRID:{trade['entry_number']}:CLOSED",
-                        f"GOLD GRID PAPER — {result} | Trade {trade['entry_number']}/{MAX_TRADES}\\n"
-                        f"{trade['direction']} | Entry {trade['entry']} | Exit {exit_price}\\n"
-                        f"Result: {points:+} points | WIN {state['wins']} / LOSS {state['losses']}\\n"
+                        f"GOLD GRID PAPER — {result} | Trade {trade['entry_number']}/{MAX_TRADES}\n"
+                        f"{trade['direction']} | Entry {trade['entry']} | Exit {exit_price}\n"
+                        f"Result: {points:+} points | WIN {state['wins']} / LOSS {state['losses']}\n"
                         f"Net campaign: {D(state['net_points']):+} points. Paper only; no broker order."
                     )
                     if state["entries"] < MAX_TRADES:
@@ -164,9 +164,9 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
                         db.execute("UPDATE gold_grid_state SET mode='COMPLETE' WHERE id=1")
                         _queue_notification(
                             db, "GRID:150:FINAL",
-                            f"GOLD GRID 150-ENTRY CAMPAIGN COMPLETE\\n"
+                            f"GOLD GRID 150-ENTRY CAMPAIGN COMPLETE\n"
                             f"WIN {state['wins']} | LOSS {state['losses']} | "
-                            f"BREAKEVEN {state['breakeven']}\\n"
+                            f"BREAKEVEN {state['breakeven']}\n"
                             f"Net result: {D(state['net_points']):+} broker points. "
                             "Paper only; not account-currency P/L."
                         )
@@ -205,8 +205,8 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
                         """, (number,))
                         _queue_notification(
                             db, f"GRID:{number}:OPEN",
-                            f"GOLD GRID PAPER ENTRY {number}/{MAX_TRADES}\\n"
-                            f"{direction} | Entry {entry} | SL {sl} | TP {tp}\\n"
+                            f"GOLD GRID PAPER ENTRY {number}/{MAX_TRADES}\n"
+                            f"{direction} | Entry {entry} | SL {sl} | TP {tp}\n"
                             f"Fixed lot setting: {FIXED_LOT}. Paper only; no broker order."
                         )
                         opened = 1
