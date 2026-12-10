@@ -130,8 +130,16 @@ def _poll_gold_grid_controls(*, token: str, allowed_chat_id: str,
                              f"{result['entries'] + 1}/150. Existing results are preserved.\n"
                              "Paper only; no broker orders. The monitor must remain running.")
                 send_message(token, allowed_chat_id, reply)
-    except TelegramError as exc:
-        log.warning("Telegram Gold Grid control polling failed (%s)", type(exc).__name__)
+    except Exception as exc:
+        log.warning("Gold Grid Telegram control/start failed (%s)", type(exc).__name__)
+        try:
+            send_message(
+                token, allowed_chat_id,
+                "GOLD GRID NOT STARTED — market data or campaign validation failed. "
+                "Previous results are preserved. Check monitor logs and try again."
+            )
+        except Exception:
+            pass
     return offset
 
 
