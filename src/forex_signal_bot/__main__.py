@@ -3,6 +3,7 @@ import argparse
 import logging
 import os
 from decimal import Decimal
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .monitor import run_monitor
@@ -11,6 +12,8 @@ from .research import analyze_market, diagnose_candles
 from .paper import daily_report, list_trades, performance_report
 from .practice_lab import practice_report
 from .nova_scalping import nova_campaign_report, NOVA_MAX_TRADES
+from .gold_grid import campaign_report as gold_grid_report, process_candle as process_gold_grid_candle
+from .quality import QualityConfig, check_candles
 from .strategy import SUPPORTED_TIMEFRAMES
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message, TelegramError
@@ -210,6 +213,10 @@ def main(argv=None):
                       help="show completed paper-trade performance overall and by symbol")
     mode.add_argument("--nova-performance", action="store_true",
                       help="show completed NOVA scalping paper-trade performance")
+    mode.add_argument("--gold-grid-once", action="store_true",
+                      help="process completed Gold Grid OHLC bars once in the separate paper campaign")
+    mode.add_argument("--gold-grid-report", action="store_true",
+                      help="show the Gold Grid 150-entry paper campaign report")
     mode.add_argument("--practice-report", action="store_true",
                       help="show AI-02 candidate strategies and 14-day AI-01 paper results")
     mode.add_argument("--comparison-report", action="store_true",
@@ -227,6 +234,7 @@ def main(argv=None):
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
     paper_db = os.getenv("PAPER_DB_PATH", "data/paper_trades.sqlite3")
     nova_paper_db = os.getenv("NOVA_PAPER_DB_PATH", "data/nova_150_campaign_v2.sqlite3")
+    gold_grid_db = os.getenv("GOLD_GRID_DB_PATH", "data/gold_grid_paper.sqlite3")
 
     if args.telegram_test:
         if not token or not chat_id:
@@ -269,6 +277,48 @@ def main(argv=None):
         return
     if args.nova_performance:
         _print_nova_report(nova_paper_db)
+        return
+    if args.gold_grid_report:
+        report = gold_grid_report(gold_grid_db)
+        print("XAUUSD GOLD GRID SCALPER — PAPER CAMPAIGN")
+        print(f"Entries: {report['entries']}/150 | Closed: {report['closed']} | Open: {report['open']}")
+        print(f"WIN: {report['wins']} | LOSS: {report['losses']} | BREAKEVEN: {report['breakeven']}")
+        print(f"Net result: {report['net_points']:+} broker points")
+        print(f"Ambiguous OHLC bars skipped: {report['ambiguous_bars']}")
+        print(f"Point size: {report['point_size']} | Fixed lot setting: {report['fixed_lot']}")
+        print(f"Campaign complete: {'YES' if report['complete'] else 'NO'}")
+        print("Yahoo GC=F Gold Futures OHLC proxy; not broker XAUUSD Bid/Ask.")
+        print("Point-based paper result only; account-currency P/L is not estimated.")
+        return
+    if args.gold_grid_once:
+        timeframe = _timeframe_from_env()
+        candles = fetch_candles("GOLD_FUTURES", interval=timeframe)
+        quality = check_candles(candles, config=QualityConfig(min_candles=1))
+        if not quality.accepted:
+            raise SystemExit("Gold Grid paper scan rejected: " + "; ".join(quality.reasons))
+        max_age = 1800 if timeframe == "15m" else 900
+        age = (datetime.now(timezone.utc) - candles[-1].opened_at.astimezone(timezone.utc)).total_seconds()
+        if age < 0 or age > max_age:
+            raise SystemExit(f"Gold Grid paper scan rejected: latest completed candle is stale ({int(age)} seconds)")
+        try:
+            point_size = Decimal(os.getenv("GOLD_GRID_POINT_SIZE", "0.01"))
+        except Exception as exc:
+            raise ValueError("GOLD_GRID_POINT_SIZE must be a positive decimal") from exc
+        if not point_size.is_finite() or point_size <= 0:
+            raise ValueError("GOLD_GRID_POINT_SIZE must be a positive finite decimal")
+        opened = closed = ambiguous = 0
+        for candle in candles:
+            result = process_gold_grid_candle(gold_grid_db, candle, point_size=point_size)
+            opened += result["opened"]
+            closed += result["closed"]
+            ambiguous += result["ambiguous"]
+        report = gold_grid_report(gold_grid_db)
+        print("XAUUSD GOLD GRID SCALPER — PAPER SCAN")
+        print(f"Completed candles processed: {len(candles)} ({timeframe})")
+        print(f"New entries: {opened} | Newly closed: {closed} | Ambiguous bars skipped: {ambiguous}")
+        print(f"Campaign: {report['entries']}/150 entries | W/L/BE: {report['wins']}/{report['losses']}/{report['breakeven']}")
+        print(f"Net result: {report['net_points']:+} broker points | Open: {report['open']}")
+        print("Yahoo GC=F Gold Futures OHLC proxy; no broker orders; account-currency P/L not estimated.")
         return
     if args.practice_report:
         _print_practice_report(paper_db)
