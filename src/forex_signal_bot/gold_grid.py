@@ -180,7 +180,7 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
     _valid_positive(point_size, "point_size")
     initialize(path)
     stamp = candle.opened_at.isoformat()
-    opened = closed = 0
+    opened = closed = ambiguous = 0
     with _connect(path) as db:
         state = db.execute("SELECT * FROM gold_grid_state WHERE id=1").fetchone()
         if state["point_size"] != str(point_size):
@@ -204,8 +204,14 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
             target = D(trade["take_profit"])
             stop_hit = candle.low <= stop if is_buy else candle.high >= stop
             target_hit = candle.high >= target if is_buy else candle.low <= target
-            if stop_hit or target_hit:
-                # OHLC cannot reveal intrabar order; conservatively assume SL first.
+            if stop_hit and target_hit:
+                # OHLC cannot reveal intrabar order; skip this bar without
+                # inventing an SL-first or TP-first outcome.
+                ambiguous = 1
+                db.execute(
+                    "UPDATE gold_grid_state SET ambiguous_bars=ambiguous_bars+1 WHERE id=1"
+                )
+            elif stop_hit or target_hit:
                 result = "LOSS" if stop_hit else "WIN"
                 exit_price = stop if stop_hit else target
                 points = -SL_POINTS if stop_hit else TP_POINTS
@@ -259,7 +265,7 @@ def process_candle(path: str | Path, candle, *, point_size: Decimal = D("0.01"))
         db.execute("UPDATE gold_grid_state SET last_candle=? WHERE id=1", (stamp,))
         if opened:
             db.execute("UPDATE gold_grid_state SET last_candle=? WHERE id=1", (stamp,))
-    return {"opened": opened, "closed": closed, "ambiguous": 0, "duplicate": False}
+    return {"opened": opened, "closed": closed, "ambiguous": ambiguous, "duplicate": False}
 
 
 def campaign_report(path: str | Path) -> dict:
