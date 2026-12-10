@@ -27,7 +27,7 @@ def test_closed_market_suppresses_fetch_and_notifies_only_on_transition(tmp_path
 
     assert len(messages) == 1
     assert messages[0]["is_open"] is False
-    assert messages[0]["group"] == "GOLD"
+    assert messages[0]["group"] == "GOLD_FUTURES"
 
 
 def test_stale_data_suppresses_gold_grid_processing(tmp_path, monkeypatch):
