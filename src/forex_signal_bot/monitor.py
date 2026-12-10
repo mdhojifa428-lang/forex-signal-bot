@@ -29,9 +29,11 @@ from .gold_grid import (
     process_candle as process_gold_grid_candle,
     list_pending_notifications as list_pending_gold_grid_notifications,
     mark_notification_sent as mark_gold_grid_notification_sent,
+    start_campaign as start_gold_grid_campaign,
+    campaign_is_active as gold_grid_campaign_is_active,
 )
 from .symbols import DEFAULT_SYMBOLS
-from .telegram import send_message
+from .telegram import send_message, get_updates, answer_callback_query, TelegramError
 
 log = logging.getLogger(__name__)
 BDT = timezone(timedelta(hours=6), name="BDT")
@@ -65,6 +67,40 @@ def _deliver_gold_grid_notifications(*, db_path: str,
         else:
             print(item["message"], flush=True)
         mark_gold_grid_notification_sent(db_path, item["id"])
+
+
+def _poll_gold_grid_controls(*, token: str, allowed_chat_id: str,
+                               db_path: str, offset: int | None) -> int | None:
+    """Handle the owner's inline START button; resume the saved campaign, never reset it."""
+    if not token or not allowed_chat_id:
+        return offset
+    try:
+        updates = get_updates(token, offset=offset)
+        for update in updates:
+            offset = max(offset or 0, int(update["update_id"]) + 1)
+            callback = update.get("callback_query")
+            if not callback:
+                continue
+            message = callback.get("message") or {}
+            chat = message.get("chat") or {}
+            if str(chat.get("id", "")) != str(allowed_chat_id):
+                answer_callback_query(token, callback["id"], "Unauthorized chat")
+                continue
+            if callback.get("data") == "gold_grid_start":
+                result = start_gold_grid_campaign(db_path)
+                answer_callback_query(token, callback["id"], "Gold campaign resumed" if result["started"] else "Campaign already complete")
+                if result["complete"]:
+                    reply = "GOLD GRID campaign is already complete (150/150). Start is disabled."
+                else:
+                    reply = (
+                        f"GOLD GRID SCALPING STARTED — resuming at entry "
+                        f"{result['entries'] + 1}/150. Existing results are preserved.\\n"
+                        "Paper only; no broker orders. The monitor must remain running."
+                    )
+                send_message(token, allowed_chat_id, reply)
+    except TelegramError as exc:
+        log.warning("Telegram Gold Grid control polling failed (%s)", type(exc).__name__)
+    return offset
 
 
 def _status_changed(db_path: str, group: str, is_open: bool) -> bool:
@@ -200,6 +236,13 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
     Path(gold_grid_db_path).parent.mkdir(parents=True, exist_ok=True)
     if not gold_grid_point_size.is_finite() or gold_grid_point_size <= 0:
         raise ValueError("gold_grid_point_size must be finite and positive")
+    update_offset = None
+    if telegram_token and telegram_chat_id and not once:
+        send_message(
+            telegram_token, telegram_chat_id,
+            "NAFI GOLD GRID CONTROL\\nPress the button to start or resume the 150-entry paper campaign.",
+            reply_markup={"inline_keyboard": [[{"text": "START GOLD SCALPING", "callback_data": "gold_grid_start"}]]},
+        )
     while True:
         for symbol in symbols:
             try:
@@ -253,7 +296,7 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                         db_path=paper_db_path, symbol=symbol,
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
-                    if symbol == "GOLD_FUTURES":
+                    if symbol == "GOLD_FUTURES" and gold_grid_campaign_is_active(gold_grid_db_path):
                         grid_result = process_gold_grid_candle(
                             gold_grid_db_path, candle, point_size=gold_grid_point_size
                         )
@@ -375,4 +418,12 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
 
         if once:
             return
-        time.sleep(poll_seconds)
+        remaining = poll_seconds
+        while remaining > 0:
+            update_offset = _poll_gold_grid_controls(
+                token=telegram_token, allowed_chat_id=telegram_chat_id,
+                db_path=gold_grid_db_path, offset=update_offset,
+            )
+            delay = min(3, remaining)
+            time.sleep(delay)
+            remaining -= delay
