@@ -77,7 +77,7 @@ def start_campaign(path: str | Path, candle=None, *, point_size: Decimal = D("0.
     with _connect(path) as db:
         state = db.execute("SELECT * FROM gold_grid_state WHERE id=1").fetchone()
         if state["mode"] == "COMPLETE" or int(state["entries"]) >= MAX_TRADES:
-            return {"started": False, "entries": int(state["entries"]), "complete": True, "entry": None}
+            return {"started": False, "entries": int(state["entries"]), "complete": True}
         if state["entries"] and state["point_size"] != str(point_size):
             raise ValueError("point_size differs from the existing campaign; preserve the original setting")
         db.execute("UPDATE gold_grid_state SET active=1, point_size=? WHERE id=1", (str(point_size),))
@@ -118,8 +118,7 @@ def start_campaign(path: str | Path, candle=None, *, point_size: Decimal = D("0.
                     "entry": {"entry_number": number, "direction": direction,
                               "entry": str(entry), "stop_loss": str(sl), "take_profit": str(tp)},
                     "already_open": False}
-        return {"started": True, "entries": int(state["entries"]), "complete": False,
-                "entry": None, "already_open": False}
+        return {"started": True, "entries": int(state["entries"]), "complete": False}
 
 
 def campaign_is_active(path: str | Path) -> bool:
