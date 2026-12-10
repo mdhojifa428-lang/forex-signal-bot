@@ -273,6 +273,10 @@ def main(argv=None):
         return
     if args.status:
         _print_status(paper_db, bool(token and chat_id))
+        grid = gold_grid_report(gold_grid_db)
+        print(f"Gold Grid paper: entries={grid['entries']}/150 | open={grid['open']} | "
+              f"W/L/BE={grid['wins']}/{grid['losses']}/{grid['breakeven']} | "
+              f"net={grid['net_points']:+} points")
         return
     if args.report:
         _print_daily_report(paper_db)
