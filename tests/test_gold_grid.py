@@ -106,3 +106,39 @@ def test_campaign_stops_after_150_filled_entries(tmp_path):
     assert campaign_report(db)["entries"] == 150
     messages = [item["message"] for item in list_pending_notifications(db)]
     assert any("150-ENTRY CAMPAIGN COMPLETE" in message for message in messages)
+
+
+
+def test_start_button_resumes_existing_campaign_without_resetting_results(tmp_path):
+    from forex_signal_bot.gold_grid import campaign_is_active, start_campaign
+
+    db = tmp_path / "grid-resume.sqlite"
+    process_candle(db, bar(0))
+    process_candle(db, bar(1, high="3000.11", low="3000.02"))
+    process_candle(db, bar(2, high="3000.21", low="3000.08"))
+    before = campaign_report(db)
+    assert before["entries"] == 1
+    assert before["active"] is False
+
+    result = start_campaign(db)
+    after = campaign_report(db)
+    assert result == {"started": True, "entries": 1, "complete": False}
+    assert campaign_is_active(db) is True
+    assert after["entries"] == 1
+    assert after["wins"] == before["wins"]
+    assert after["net_points"] == before["net_points"]
+    assert after["active"] is True
+
+
+def test_start_button_refuses_completed_campaign(tmp_path):
+    from forex_signal_bot.gold_grid import start_campaign
+
+    db = tmp_path / "grid-complete.sqlite"
+    process_candle(db, bar(0))
+    minute = 1
+    for _ in range(150):
+        process_candle(db, bar(minute, high="3000.11", low="3000.02"))
+        minute += 1
+        process_candle(db, bar(minute, high="3000.21", low="3000.08"))
+        minute += 1
+    assert start_campaign(db) == {"started": False, "entries": 150, "complete": True}
