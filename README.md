@@ -19,6 +19,18 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 - Market research diagnostics: trend/range regime, RSI/ATR context, candle cadence checks, chronological walk-forward folds, and conservative triple-barrier labels.
 - GitHub Actions test matrix for Python 3.11–3.14.
 
+## Active runtime mode: Gold Grid only
+
+The polling monitor is intentionally restricted to the Gold Grid campaign. It scans only
+`GOLD_FUTURES`, processes the Gold Grid paper journal, and handles the Telegram START
+button. The Primary EMA/Breakout engine, NOVA scalping engine, and AI-01/AI-02 Practice
+Strategy lab are not executed by the monitor. Their source code, reports, and existing
+SQLite journals are preserved for possible later reactivation; no historical data is deleted.
+The standard monitor does not publish their pending alerts or update their paper trades.
+
+Set `WATCHLIST_SYMBOLS=GOLD_FUTURES` in the local `.env` for clarity. Even if other
+symbols are listed, the Gold Grid-only monitor skips them.
+
 ## Optional XAUUSD MT5 Gold Grid Scalper
 
 - Includes `MQL5/Experts/FOREX_SIGNAL_GOLD_GRID_SCALPER.mq5`, an optional MT5 Expert Advisor with two-sided Buy Stop/Sell Stop OCO entries, fixed lot, broker-point grid/TP/SL, dashboard, and a 150-completed-trade campaign cap.

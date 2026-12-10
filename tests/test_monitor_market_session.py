@@ -16,7 +16,10 @@ def test_closed_market_suppresses_fetch_and_notifies_only_on_transition(tmp_path
     monkeypatch.setattr(monitor, "_send_session_status", lambda **kwargs: messages.append(kwargs))
 
     kwargs = dict(
-        poll_seconds=60, symbols=("EURUSD",), paper_db_path=str(tmp_path / "paper.sqlite"),
+        poll_seconds=60,
+        symbols=("GOLD_FUTURES",),
+        paper_db_path=str(tmp_path / "paper.sqlite"),
+        gold_grid_db_path=str(tmp_path / "grid.sqlite"),
         once=True,
     )
     monitor.run_monitor(**kwargs)
@@ -24,28 +27,31 @@ def test_closed_market_suppresses_fetch_and_notifies_only_on_transition(tmp_path
 
     assert len(messages) == 1
     assert messages[0]["is_open"] is False
-    assert messages[0]["group"] == "FOREX"
+    assert messages[0]["group"] == "GOLD_FUTURES"
 
 
-def test_stale_data_suppresses_signal_generation(tmp_path, monkeypatch):
-    now = datetime.now(timezone.utc)
-    old = now - timedelta(hours=2)
+def test_stale_data_suppresses_gold_grid_processing(tmp_path, monkeypatch):
+    old = datetime.now(timezone.utc) - timedelta(hours=2)
     candle = Candle(
         opened_at=old, open=1.1, high=1.2, low=1.0, close=1.1,
     )
     calls = []
     monkeypatch.setattr(monitor, "market_is_open", lambda symbol, current: True)
     monkeypatch.setattr(monitor, "fetch_candles", lambda *args, **kwargs: [candle])
-    monkeypatch.setattr(monitor, "process_candle_with_notifications", lambda *args: 0)
+    monkeypatch.setattr(monitor, "_status_changed", lambda *args: False)
     monkeypatch.setattr(monitor, "_send_session_status", lambda **kwargs: None)
+    monkeypatch.setattr(monitor, "gold_grid_campaign_is_active", lambda path: True)
     monkeypatch.setattr(
-        monitor, "generate_signal",
-        lambda *args, **kwargs: calls.append("generated") or None,
+        monitor, "process_gold_grid_candle",
+        lambda *args, **kwargs: calls.append("processed"),
     )
 
     monitor.run_monitor(
-        poll_seconds=60, symbols=("EURUSD",),
-        paper_db_path=str(tmp_path / "paper.sqlite"), once=True,
+        poll_seconds=60,
+        symbols=("GOLD_FUTURES",),
+        paper_db_path=str(tmp_path / "paper.sqlite"),
+        gold_grid_db_path=str(tmp_path / "grid.sqlite"),
+        once=True,
     )
 
     assert calls == []
