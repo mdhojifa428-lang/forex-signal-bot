@@ -27,19 +27,19 @@ def test_gold_futures_symbol_is_supported():
     assert yahoo_chart.YAHOO_SYMBOLS["GOLD_FUTURES"] == "GC=F"
 
 
-def test_fetch_discards_newest_potentially_incomplete_candle(monkeypatch):
-    timestamps = [1_700_000_000, 1_700_000_300]
+def test_fetch_quarantines_two_newest_intraday_candles(monkeypatch):
+    timestamps = [1_700_000_000, 1_700_000_300, 1_700_000_600]
     payload = {
         "chart": {
             "result": [{
                 "timestamp": timestamps,
                 "indicators": {
                     "quote": [{
-                        "open": [1.1, 1.2],
-                        "high": [1.3, 1.4],
-                        "low": [1.0, 1.1],
-                        "close": [1.2, 1.3],
-                        "volume": [10, 20],
+                        "open": [1.1, 1.2, 1.3],
+                        "high": [1.3, 1.4, 1.5],
+                        "low": [1.0, 1.1, 1.2],
+                        "close": [1.2, 1.3, 1.4],
+                        "volume": [10, 20, 30],
                     }]
                 },
             }],

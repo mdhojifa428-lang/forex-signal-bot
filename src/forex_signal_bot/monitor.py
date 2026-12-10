@@ -29,9 +29,11 @@ from .gold_grid import (
     process_candle as process_gold_grid_candle,
     list_pending_notifications as list_pending_gold_grid_notifications,
     mark_notification_sent as mark_gold_grid_notification_sent,
+    start_campaign as start_gold_grid_campaign,
+    campaign_is_active as gold_grid_campaign_is_active,
 )
 from .symbols import DEFAULT_SYMBOLS
-from .telegram import send_message
+from .telegram import send_message, get_updates, answer_callback_query, TelegramError
 
 log = logging.getLogger(__name__)
 BDT = timezone(timedelta(hours=6), name="BDT")
@@ -65,6 +67,95 @@ def _deliver_gold_grid_notifications(*, db_path: str,
         else:
             print(item["message"], flush=True)
         mark_gold_grid_notification_sent(db_path, item["id"])
+
+
+def _poll_gold_grid_controls(*, token: str, allowed_chat_id: str,
+                               db_path: str, offset: int | None,
+                               timeframe: str = "15m",
+                               point_size: Decimal = Decimal("0.01")) -> int | None:
+    """Handle the owner's inline START button; resume the saved campaign, never reset it."""
+    if not token or not allowed_chat_id:
+        return offset
+    # Polling is independent from START-button processing. A temporary
+    # Telegram/network outage must not be reported as a failed campaign start,
+    # and must never trigger a second request to the same unavailable API.
+    try:
+        updates = get_updates(token, offset=offset)
+    except TelegramError as exc:
+        log.warning(
+            "Gold Grid Telegram polling temporarily unavailable (%s); "
+            "campaign state is unchanged and polling will retry",
+            type(exc).__name__,
+        )
+        return offset
+
+    try:
+        for update in updates:
+            offset = max(offset or 0, int(update["update_id"]) + 1)
+            callback = update.get("callback_query")
+            if not callback:
+                continue
+            message = callback.get("message") or {}
+            chat = message.get("chat") or {}
+            if str(chat.get("id", "")) != str(allowed_chat_id):
+                answer_callback_query(token, callback["id"], "Unauthorized chat")
+                continue
+            if callback.get("data") == "gold_grid_start":
+                if not market_is_open("GOLD_FUTURES", datetime.now(timezone.utc)):
+                    answer_callback_query(token, callback["id"], "Gold market is closed")
+                    send_message(token, allowed_chat_id,
+                                 "GOLD GRID NOT STARTED — Gold market session is closed. "
+                                 "Try again when the market reopens. Existing results are preserved.")
+                    continue
+                candles = fetch_candles("GOLD_FUTURES", interval=timeframe)
+                if not candles:
+                    raise ValueError("Gold provider returned no candles")
+                quality = check_candles(candles, config=QualityConfig(min_candles=1))
+                if not quality.accepted:
+                    raise ValueError("Gold market candle quality check failed")
+                latest = candles[-1]
+                max_age = 1800 if timeframe == "15m" else 900
+                age = (datetime.now(timezone.utc) - latest.opened_at.astimezone(timezone.utc)).total_seconds()
+                if age < 0 or age > max_age:
+                    raise ValueError(f"Gold market data is stale ({int(age)} seconds)")
+                result = start_gold_grid_campaign(db_path, latest, point_size=point_size)
+                answer_callback_query(token, callback["id"],
+                                      "Gold paper campaign started" if result["started"] else "Campaign complete")
+                if result["complete"]:
+                    reply = "GOLD GRID campaign is already complete (150/150). Start is disabled."
+                elif result.get("entry"):
+                    trade = result["entry"]
+                    if result.get("already_open"):
+                        reply = (f"GOLD GRID RESUMED — existing entry {trade['entry_number']}/150 remains open.\n"
+                                 f"{trade['direction']} | Entry {trade['entry']} | SL {trade['stop_loss']} | TP {trade['take_profit']}\n"
+                                 "Previous results preserved. Paper only; no broker orders.")
+                    else:
+                        reply = (f"GOLD GRID SCALPING STARTED — entry {trade['entry_number']}/150 opened.\n"
+                                 f"{trade['direction']} | Market {trade['entry']} | SL {trade['stop_loss']} | TP {trade['take_profit']}\n"
+                                 "One entry at a time; the next market entry opens as soon as this one closes. "
+                                 "Paper only; no broker orders.")
+                    _deliver_gold_grid_notifications(
+                        db_path=db_path, telegram_token=token, telegram_chat_id=allowed_chat_id,
+                    )
+                else:
+                    reply = (f"GOLD GRID SCALPING RESUMED — waiting for entry "
+                             f"{result['entries'] + 1}/150. Existing results are preserved.\n"
+                             "Paper only; no broker orders. The monitor must remain running.")
+                send_message(token, allowed_chat_id, reply)
+    except Exception as exc:
+        # Keep the full exception and traceback in Termux logs so the real
+        # provider/data/database failure can be diagnosed without guessing.
+        log.exception("Gold Grid Telegram control/start failed: %s", exc)
+        try:
+            send_message(
+                token, allowed_chat_id,
+                "GOLD GRID NOT STARTED — diagnostic: "
+                f"{type(exc).__name__}. Previous results are preserved. "
+                "Check the Termux monitor output for the detailed cause."
+            )
+        except Exception:
+            log.exception("Could not send Gold Grid start-failure notice to Telegram")
+    return offset
 
 
 def _status_changed(db_path: str, group: str, is_open: bool) -> bool:
@@ -200,25 +291,32 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
     Path(gold_grid_db_path).parent.mkdir(parents=True, exist_ok=True)
     if not gold_grid_point_size.is_finite() or gold_grid_point_size <= 0:
         raise ValueError("gold_grid_point_size must be finite and positive")
+    update_offset = None
+    if telegram_token and telegram_chat_id and not once:
+        send_message(
+            telegram_token, telegram_chat_id,
+            "NAFI GOLD GRID CONTROL\nPress the button to start or resume the 150-entry paper campaign.",
+            reply_markup={"inline_keyboard": [[{"text": "START GOLD SCALPING", "callback_data": "gold_grid_start"}]]},
+        )
     while True:
         for symbol in symbols:
+            # Gold Grid is the only enabled strategy in this operating mode.
+            if symbol != "GOLD_FUTURES":
+                log.info("%s: skipped; Gold Grid-only mode is enabled", symbol)
+                continue
             try:
                 group = market_group(symbol)
                 is_open = market_is_open(symbol, datetime.now(timezone.utc))
                 if not is_open:
-                    changed = _status_changed(paper_db_path, group, False)
+                    changed = _status_changed(gold_grid_db_path, group, False)
                     if changed:
                         _send_session_status(
                             is_open=False, group=group, telegram_token=telegram_token,
                             telegram_chat_id=telegram_chat_id,
                         )
-                    log.info("%s: market CLOSED; new signals suppressed", symbol)
+                    log.info("%s: market CLOSED; Gold Grid processing paused", symbol)
                     continue
 
-                _deliver_pending(
-                    db_path=paper_db_path, symbol=symbol,
-                    telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                )
                 candles = fetch_candles(symbol, interval=timeframe)
                 if not candles:
                     log.warning("%s: provider returned no candles", symbol)
@@ -226,34 +324,27 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
 
                 quality = check_candles(candles, config=QualityConfig(min_candles=1))
                 if not quality.accepted:
-                    log.warning("%s: invalid market candles; paper outcomes and signals suppressed (%s)",
+                    log.warning("%s: invalid market candles; Gold Grid processing suppressed (%s)",
                                 symbol, "; ".join(quality.reasons))
                     continue
 
                 max_age = 1800 if timeframe == "15m" else 900
                 age = (datetime.now(timezone.utc) - candles[-1].opened_at.astimezone(timezone.utc)).total_seconds()
                 if age < 0 or age > max_age:
-                    log.warning("%s: stale market data (%d seconds old); paper outcomes and signals suppressed",
+                    log.warning("%s: stale market data (%d seconds old); Gold Grid processing suppressed",
                                 symbol, int(age))
                     continue
 
-                changed = _status_changed(paper_db_path, group, True)
+                changed = _status_changed(gold_grid_db_path, group, True)
                 if changed:
                     _send_session_status(
                         is_open=True, group=group, latest_candle=candles[-1],
                         telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                     )
 
-                log.info("%s: market data OK (%d %s candles)", symbol, len(candles), timeframe)
-                for candle in candles:
-                    process_candle_with_notifications(
-                        paper_db_path, symbol, candle, max_holding_bars=max_holding_bars
-                    )
-                    _deliver_outcomes(
-                        db_path=paper_db_path, symbol=symbol,
-                        telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                    )
-                    if symbol == "GOLD_FUTURES":
+                log.info("%s: Gold Grid market data OK (%d %s candles)", symbol, len(candles), timeframe)
+                if gold_grid_campaign_is_active(gold_grid_db_path):
+                    for candle in candles:
                         grid_result = process_gold_grid_candle(
                             gold_grid_db_path, candle, point_size=gold_grid_point_size
                         )
@@ -266,113 +357,20 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                             db_path=gold_grid_db_path,
                             telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
                         )
-                        # Resolve this candle against the stop that existed
-                        # before the candle. OHLC data cannot tell us whether
-                        # its high or low happened first, so never use this
-                        # candle's high to tighten a stop before testing its low.
-                        process_nova_candle_with_notifications(
-                            nova_paper_db_path, symbol, candle,
-                            max_holding_bars=max_holding_bars,
-                        )
-                        # A surviving trade's tightened stop applies from the
-                        # next completed candle onward.
-                        update_nova_stops(nova_paper_db_path, symbol, candle)
-                        _deliver_outcomes(
-                            db_path=nova_paper_db_path, symbol=symbol,
-                            telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                        )
-
-                # AI-02 proposes bounded research variants; AI-01 paper-tests
-                # them in a separate journal for 14 calendar days.
-                try:
-                    historical_candles = None
-                    if needs_historical_research(paper_db_path, symbol, timeframe):
-                        try:
-                            historical_candles = fetch_candles(
-                                symbol, interval="1d", period="2y"
-                            )
-                            log.info("%s: AI-02 loaded %d daily candles for two-year research",
-                                     symbol, len(historical_candles))
-                        except Exception as history_exc:
-                            log.warning("%s: AI-02 two-year history unavailable (%s); "
-                                        "no new Practice Strategy candidates will be proposed",
-                                        symbol, type(history_exc).__name__)
-                    process_practice_lab(
-                        paper_db_path, symbol, timeframe, candles,
-                        historical_candles=historical_candles,
-                    )
-                    for alert in list_pending_practice_alerts(paper_db_path, symbol):
-                        if telegram_token and telegram_chat_id:
-                            send_message(telegram_token, telegram_chat_id, alert["notification_text"])
-                        else:
-                            print(alert["notification_text"], flush=True)
-                        mark_practice_alert_sent(paper_db_path, alert["id"])
-                    for item in list_pending_practice_reports(paper_db_path, symbol):
-                        if telegram_token and telegram_chat_id:
-                            send_message(telegram_token, telegram_chat_id, item["notification_text"])
-                        else:
-                            print(item["notification_text"], flush=True)
-                        # Mark sent only after Telegram accepted the request (or stdout print).
-                        mark_practice_report_sent(paper_db_path, item["id"])
-                except Exception as exc:
-                    # Experimental research must never disable the primary signal engine.
-                    log.warning("%s: Practice Strategy lab failed (%s)", symbol, type(exc).__name__)
-
-                # NOVA has its own independent GOLD_FUTURES entry engine.
-                # It does not depend on the primary AI-01/AI-02 or breakout signal.
-                if symbol == "GOLD_FUTURES":
-                    nova_signal = generate_nova_signal(
-                        symbol, candles, now=datetime.now(timezone.utc),
-                        timeframe=timeframe, max_candle_age_seconds=max_age,
-                    )
-                    if nova_signal is not None:
-                        if create_nova_entry(nova_paper_db_path, nova_signal, candles[-1].close):
-                            log.info("NOVA: opened independent %s paper entry at latest completed close",
-                                     nova_signal.direction)
-                            _deliver_pending(
-                                db_path=nova_paper_db_path, symbol=symbol,
-                                telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                            )
-                        else:
-                            log.info("NOVA: waiting for current trade to close or 150-entry cap reached")
-                    else:
-                        log.info("NOVA: no independent setup (%s)", explain_nova_no_signal(candles))
-
-                signal = generate_signal(
-                    symbol, candles, now=datetime.now(timezone.utc), timeframe=timeframe,
-                    max_candle_age_seconds=max_age,
-                )
-                if signal is not None:
-                    blocked = _risk_guard_reason(
-                        paper_db_path, max_daily_loss_r=max_daily_loss_r,
-                        max_concurrent_signals=max_concurrent_signals,
-                    )
-                    if blocked:
-                        log.warning("%s: candidate signal suppressed by risk guard: %s", symbol, blocked)
-                        continue
-                    message = format_signal(signal)
-                    if register_signal(paper_db_path, signal, notification_text=message):
-                        log.info("New paper signal: %s %s %s", signal.symbol, signal.direction, timeframe)
-                    else:
-                        log.info("%s: duplicate signal already journaled", symbol)
-                    _deliver_pending(
-                        db_path=paper_db_path, symbol=symbol,
-                        telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
-                    )
-
                 else:
-                    log.info("%s: no signal (%s)", symbol, explain_no_signal(candles))
+                    log.info("GOLD GRID: waiting for Telegram START button; other strategies are disabled")
             except Exception as exc:
-                log.warning("%s: scan/notification failed (%s)", symbol, type(exc).__name__)
-
-        try:
-            _maybe_send_daily_report(
-                db_path=paper_db_path, telegram_token=telegram_token,
-                telegram_chat_id=telegram_chat_id, report_time=daily_report_time,
-            )
-        except Exception as exc:
-            log.warning("daily report delivery failed (%s)", type(exc).__name__)
+                log.warning("%s: Gold Grid scan/notification failed (%s)", symbol, type(exc).__name__)
 
         if once:
             return
-        time.sleep(poll_seconds)
+        remaining = poll_seconds
+        while remaining > 0:
+            update_offset = _poll_gold_grid_controls(
+                token=telegram_token, allowed_chat_id=telegram_chat_id,
+                db_path=gold_grid_db_path, offset=update_offset,
+                timeframe=timeframe, point_size=gold_grid_point_size,
+            )
+            delay = min(3, remaining)
+            time.sleep(delay)
+            remaining -= delay

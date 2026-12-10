@@ -19,6 +19,18 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 - Market research diagnostics: trend/range regime, RSI/ATR context, candle cadence checks, chronological walk-forward folds, and conservative triple-barrier labels.
 - GitHub Actions test matrix for Python 3.11–3.14.
 
+## Active runtime mode: Gold Grid only
+
+The polling monitor is intentionally restricted to the Gold Grid campaign. It scans only
+`GOLD_FUTURES`, processes the Gold Grid paper journal, and handles the Telegram START
+button. The Primary EMA/Breakout engine, NOVA scalping engine, and AI-01/AI-02 Practice
+Strategy lab are not executed by the monitor. Their source code, reports, and existing
+SQLite journals are preserved for possible later reactivation; no historical data is deleted.
+The standard monitor does not publish their pending alerts or update their paper trades.
+
+Set `WATCHLIST_SYMBOLS=GOLD_FUTURES` in the local `.env` for clarity. Even if other
+symbols are listed, the Gold Grid-only monitor skips them.
+
 ## Optional XAUUSD MT5 Gold Grid Scalper
 
 - Includes `MQL5/Experts/FOREX_SIGNAL_GOLD_GRID_SCALPER.mq5`, an optional MT5 Expert Advisor with two-sided Buy Stop/Sell Stop OCO entries, fixed lot, broker-point grid/TP/SL, dashboard, and a 150-completed-trade campaign cap.
@@ -28,7 +40,7 @@ A separate, free-first Forex research and Telegram signal project. This reposito
 
 ## XAUUSD Gold Grid Scalper — Python paper campaign
 
-The Python bot now has a separate OHLC paper simulator for the sequential two-sided Gold Grid rules: fixed lot setting 0.01, Buy Stop/Sell Stop 10 broker points from the reference close, TP 10 points, SL 5 points, OCO-style single-side fill, one open trade at a time, and a maximum of 150 filled entries. A new grid is armed only after the prior trade closes.
+The Python bot now has a separate OHLC paper simulator for sequential market re-entry: fixed lot setting 0.01 (metadata only), first entry at the latest completed candle close, then after each entry closes at TP or SL the next market entry opens at that closing candle's close. BUY/SELL direction follows the latest candle body (bullish = BUY, bearish = SELL; a doji retains the previous side, or defaults to BUY). It allows one open trade at a time and stops after 150 total entries. No Buy Stop/Sell Stop pending orders are used by this Python campaign.
 The standard polling monitor and `--once` scan also process this independent campaign whenever `GOLD_FUTURES` is in the watchlist; the separate `--gold-grid-once` command is available for an isolated one-shot test.
 
 Run one Gold Grid paper scan:
@@ -48,7 +60,7 @@ Configuration:
 - `GOLD_GRID_POINT_SIZE=0.01` (default; set this to the price increment represented by one broker point for the instrument specification you are modelling)
 - `SIGNAL_TIMEFRAME=15m` (uses the bot's configured completed-candle timeframe)
 
-Important limitations: this paper simulator uses Yahoo `GC=F` Gold Futures OHLC candles as a proxy, not broker XAUUSD Bid/Ask ticks. If one candle touches both pending entry levels, it skips that ambiguous bar; if a live paper trade touches both SL and TP in one candle, it assumes SL first. It reports net broker points, not account-currency P/L; the 0.01 lot setting is metadata only because contract size, tick value, spread, commissions, and slippage are broker-specific. It does not send broker orders or prove profitability. For true XAUUSD order execution, use the separate MT5 EA on MT5 Desktop/VPS after MetaEditor compilation and Strategy Tester/demo validation.
+Important limitations: this paper simulator uses Yahoo `GC=F` Gold Futures OHLC candles as a proxy, not broker XAUUSD Bid/Ask ticks. If one candle touches both SL and TP, it assumes SL first. The next entry is opened at the completed candle close and therefore is immediate only at the bot's candle/polling resolution, not tick-by-tick. It reports net broker points, not account-currency P/L; the 0.01 lot setting is metadata only because contract size, tick value, spread, commissions, and slippage are broker-specific. It does not send broker orders or prove profitability. For true XAUUSD order execution, use the separate MT5 EA on MT5 Desktop/VPS after MetaEditor compilation and Strategy Tester/demo validation.
 
 ## Market session and data limitations
 
