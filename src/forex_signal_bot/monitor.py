@@ -25,7 +25,11 @@ from .practice_lab import (
 from .strategy import SUPPORTED_TIMEFRAMES, generate_signal, explain_no_signal
 from .nova_scalping import create_nova_entry, process_nova_candle_with_notifications, update_nova_stops
 from .nova_entry import generate_nova_signal, explain_nova_no_signal
-from .gold_grid import process_candle as process_gold_grid_candle
+from .gold_grid import (
+    process_candle as process_gold_grid_candle,
+    list_pending_notifications as list_pending_gold_grid_notifications,
+    mark_notification_sent as mark_gold_grid_notification_sent,
+)
 from .symbols import DEFAULT_SYMBOLS
 from .telegram import send_message
 
@@ -51,6 +55,16 @@ def _deliver_outcomes(*, db_path: str, symbol: str,
         else:
             print(item["notification_text"], flush=True)
         mark_outcome_notification_sent(db_path, item["id"])
+
+
+def _deliver_gold_grid_notifications(*, db_path: str,
+                                    telegram_token: str, telegram_chat_id: str) -> None:
+    for item in list_pending_gold_grid_notifications(db_path):
+        if telegram_token and telegram_chat_id:
+            send_message(telegram_token, telegram_chat_id, item["message"])
+        else:
+            print(item["message"], flush=True)
+        mark_gold_grid_notification_sent(db_path, item["id"])
 
 
 def _status_changed(db_path: str, group: str, is_open: bool) -> bool:
@@ -248,6 +262,10 @@ def run_monitor(*, poll_seconds: int = 300, symbols=DEFAULT_SYMBOLS,
                                 "GOLD GRID paper: opened=%d closed=%d ambiguous_bars=%d",
                                 grid_result["opened"], grid_result["closed"], grid_result["ambiguous"],
                             )
+                        _deliver_gold_grid_notifications(
+                            db_path=gold_grid_db_path,
+                            telegram_token=telegram_token, telegram_chat_id=telegram_chat_id,
+                        )
                         # Resolve this candle against the stop that existed
                         # before the candle. OHLC data cannot tell us whether
                         # its high or low happened first, so never use this
